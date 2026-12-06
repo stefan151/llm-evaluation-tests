@@ -21,7 +21,7 @@ All six failures were severity mismatches. On `BIKE-TOTAL-001`, both prompts ret
 
 ## Repeat the run
 
-Prepare the cases once so both prompts see the same inputs. Run both evals even when they report failures. [Local Qwen setup](local-qwen.md)
+Prepare the cases once so both prompts see the same inputs. Run both evals even when they report failures. [Setup](README.md#run-it)
 
 ```text
 python -m llm_data_quality_evals.public_data
