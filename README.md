@@ -1,24 +1,25 @@
-# LLM Alert Workflow
+# LLM Evaluation Tests
 
-Give it a small data-quality alert and it asks a model for a severity, an explanation, and the rows that support the answer. For a public dataset, it looks up the rule and JSON contract through MCP before making the model call.
+Test how a model handles a data-quality alert. The evals check JSON format, severity, and evidence IDs. For public-data alerts, the runner retrieves the relevant requirement and response contract from the MCP server. The grader also checks that the model cites the right requirement.
 
 ## Run it
 
-Use Python 3.10 or newer in a virtual environment. From this repo, install the project and try the PM2.5 alert.
+Use Python 3.10 or newer in a virtual environment. The install pulls in the CSV scanner from the [data quality repo](https://github.com/stefan151/data-quality-pytest-tests).
 
 ```text
 python -m pip install -e .
-python -m llm_alert_workflow examples/pm25_alert.json
 ```
 
-Set `AI_BASE_URL`, `AI_MODEL`, and `AI_API_KEY` in your environment before running the example. Use `--api responses` for a provider that uses the Responses endpoint. [Local Qwen setup](docs/local-qwen.md)
+With a running model server, fetch the Beijing dataset and grade the model's replies. [Local Qwen setup](docs/local-qwen.md) · [Run flags](docs/running.md)
 
-The example shows two missing PM2.5 readings. The program prints the raw reply so you can see which rows and rule the model cites.
+```text
+python -m llm_data_quality_evals --dataset beijing_pm25
+```
 
-## Where to look
+To see the model reply on its own, run `python -m llm_alert_workflow examples/pm25_alert.json`. The answer key lives in the eval cases.
 
-- [`public_data.py`](src/llm_alert_workflow/public_data.py) reads and scans the UCI data.
-- [`rag.py`](src/llm_alert_workflow/rag.py) looks up the rule through MCP and builds the prompt.
-- [`provider.py`](src/llm_alert_workflow/provider.py) sends the request and returns the reply.
+Run `python -m unittest discover -s tests` to check the grader and retrieval code offline.
 
-The answer keys and pytest checks are in the [QA repo](https://github.com/stefan151/llm-qa-evals). [Eval report](https://github.com/stefan151/llm-qa-evals/blob/main/docs/eval-report.md)
+## Results
+
+Qwen passed one of the five public alerts with the baseline prompt and three with the candidate. [Eval report](docs/eval-report.md)

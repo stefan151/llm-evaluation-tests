@@ -3,15 +3,21 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "llm-alert-workflow"
+name = "llm-evaluation-tests"
 version = "0.1.0"
-description = "Send data-quality alerts to a model with optional MCP context"
+description = "Test how an LLM triages data-quality alerts"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["openai>=2,<3", "mcp>=2.3,<3", "jsonschema>=4.20,<5"]
+dependencies = [
+    "data-quality-checks @ git+https://github.com/stefan151/data-quality-pytest-tests.git@a4ea0baa4f5fbfe36b394ddd8115fae8313d1e89",
+    "openai>=2,<3",
+    "mcp>=2.3,<3",
+    "jsonschema>=4.20,<5",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
 llm_alert_workflow = ["knowledge/*.json"]
+llm_data_quality_evals = ["data/*.json"]

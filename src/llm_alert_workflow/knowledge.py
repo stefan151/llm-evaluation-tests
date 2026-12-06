@@ -4,6 +4,7 @@ import json
 import re
 from importlib.resources import files
 
+from data_quality_checks.rules import requirements_for
 
 ALERT_CONTRACT = "contracts://quality/alert/v1"
 TRIAGE_CONTRACT = "contracts://quality/triage/v1"
@@ -20,15 +21,6 @@ def _load(name: str):
 
 def read_contract(uri: str) -> dict:
     return _load(CONTRACT_FILES[uri])
-
-
-def requirements_for(dataset: str) -> list[dict]:
-    requirements = [
-        item for item in _load("requirements.v1.json") if item["dataset"] == dataset
-    ]
-    if not requirements:
-        raise ValueError(f"Unknown dataset {dataset!r}.")
-    return requirements
 
 
 def _words(value: str) -> set[str]:

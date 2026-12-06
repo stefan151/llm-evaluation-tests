@@ -8,13 +8,14 @@ from typing import Any
 from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 
+from data_quality_checks.public_data import scan_dataset as scan_public_dataset
+
 from llm_alert_workflow.knowledge import (
     ALERT_CONTRACT,
     TRIAGE_CONTRACT,
     read_contract,
     search_requirements as search_catalog,
 )
-from llm_alert_workflow.public_data import scan_dataset as scan_public_dataset
 
 
 def create_server(data_dir: Path) -> MCPServer:

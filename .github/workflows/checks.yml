@@ -1,4 +1,4 @@
-name: Workflow package check
+name: Offline LLM eval checks
 
 on: [push, pull_request]
 
@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: python -m pip install .
+      - run: python -m pip install -e .
       - run: python -m llm_alert_workflow --help
       - name: Validate the example alert
         run: |
@@ -29,3 +29,4 @@ jobs:
           alert = json.loads(Path("examples/pm25_alert.json").read_text())
           validate(alert, read_contract(ALERT_CONTRACT))
           PY
+      - run: python -m unittest discover -s tests
