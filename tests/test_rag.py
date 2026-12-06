@@ -1,36 +1,22 @@
-from tempfile import TemporaryDirectory
-from pathlib import Path
 import asyncio
 import json
 import sys
-
 import unittest
 
-from llm_evaluation.requirements import ALERT_CONTRACT, TRIAGE_CONTRACT, search_requirements
+import mcp
+
+from llm_evaluation.cases import load_cases
 from llm_evaluation.rag import grounded_prompt, retrieve_grounding
-
+from llm_evaluation.requirements import ALERT_CONTRACT, TRIAGE_CONTRACT, read_contract, search_requirements
 from llm_evaluation.validator import validate_response
-from llm_evaluation.public_data import scan_dataset
 
 
-def make_air_scan(tmp_path):
-    path = tmp_path / "beijing_pm25.csv"
-    path.write_text(
-        "No,year,month,day,hour,pm2.5\n"
-        "1,2010,1,1,0,NA\n"
-        "2,2010,1,1,1,0\n"
-        "3,2010,1,1,2,-1\n",
-        encoding="utf-8",
-    )
-    return scan_dataset(tmp_path, "beijing_pm25")
+def missing_reading_case():
+    cases, _ = load_cases(dataset="beijing_pm25")
+    return next(case for case in cases if case["id"] == "AIR-MISSING-001")
 
 
 class GroundingTests(unittest.TestCase):
-    def setUp(self):
-        temporary = TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.tmp_path = Path(temporary.name)
-
     def test_retrieval_prioritizes_the_rule_for_the_selected_dataset(self):
         examples = [
             ('bike_hourly', 'duplicate timestamp', 'BIKE-HOUR-001'),
@@ -50,48 +36,40 @@ class GroundingTests(unittest.TestCase):
         assert search_requirements("bike_hourly", "invoices") == []
 
     def test_grounded_case_rejects_a_rule_citation_from_another_dataset(self):
-        public_air_scan = make_air_scan(self.tmp_path)
-        case = next(case for case in public_air_scan["cases"] if case["id"] == "AIR-MISSING-001")
+        case = missing_reading_case()
         reply = {**case["expected"], "reason": "One row has a null measurement."}
-        assert validate_response(json.dumps(reply), case) == []
+        assert validate_response(json.dumps(reply), case, schema=read_contract(TRIAGE_CONTRACT)) == []
 
         reply["requirement_id"] = "BIKE-TOTAL-001"
-        assert validate_response(json.dumps(reply), case) == [
+        assert validate_response(json.dumps(reply), case, schema=read_contract(TRIAGE_CONTRACT)) == [
             "requirement citation: expected 'AIR-MISSING-001', got 'BIKE-TOTAL-001'"
         ]
 
-    def test_mcp_exposes_contracts_and_scans_only_configured_datasets(self):
-        tmp_path = self.tmp_path
-        public_air_scan = make_air_scan(self.tmp_path)
-        import mcp
+    def test_mcp_exposes_requirements_and_contracts(self):
         server = mcp.StdioServerParameters(
             command=sys.executable,
-            args=["-m", "llm_evaluation.mcp_server", "--data-dir", str(tmp_path)],
+            args=["-m", "llm_evaluation.mcp_server"],
         )
 
         async def inspect():
-            with (tmp_path / "mcp.stderr.log").open("w", encoding="utf-8") as log:
-                transport = mcp.stdio_client(server, errlog=log)
-                async with mcp.Client(transport, read_timeout_seconds=20.0) as client:
-                    tools = await client.list_tools()
-                    resources = await client.list_resources()
-                    report = await client.call_tool("scan_dataset", {"dataset": "beijing_pm25"})
-                    unknown = await client.call_tool("scan_dataset", {"dataset": "../outside"})
+            transport = mcp.stdio_client(server, errlog=sys.stderr)
+            async with mcp.Client(transport, read_timeout_seconds=20.0) as client:
+                tools = await client.list_tools()
+                resources = await client.list_resources()
+                result = await client.call_tool("search_requirements", {
+                    "dataset": "beijing_pm25", "query": "missing pm25", "limit": 1,
+                })
 
-            assert {tool.name for tool in tools.tools} == {"scan_dataset", "search_requirements"}
-            assert {str(resource.uri) for resource in resources.resources} == {
-                ALERT_CONTRACT, TRIAGE_CONTRACT
-            }
-            assert report.structured_content["rows_scanned"] == public_air_scan["rows_scanned"]
-            assert report.structured_content["affected_rows_by_requirement"]["AIR-MISSING-001"] == 1
-            assert "expected" not in json.dumps(report.structured_content)
-            assert unknown.is_error
+            self.assertEqual({tool.name for tool in tools.tools}, {"search_requirements"})
+            self.assertEqual({str(item.uri) for item in resources.resources}, {ALERT_CONTRACT, TRIAGE_CONTRACT})
+            rules = result.structured_content["requirements"]
+            self.assertEqual([rule["id"] for rule in rules], ["AIR-MISSING-001"])
+            self.assertNotIn("expected", rules[0])
 
         asyncio.run(inspect())
 
     def test_live_prompt_context_retrieves_a_rule_and_contract_over_mcp(self):
-        public_air_scan = make_air_scan(self.tmp_path)
-        case = next(case for case in public_air_scan["cases"] if case["id"] == "AIR-MISSING-001")
+        case = missing_reading_case()
 
         context = asyncio.run(retrieve_grounding({case["id"]: case["alert"]}))[case["id"]]
         prompt = grounded_prompt(context, "candidate")

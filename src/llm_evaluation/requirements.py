@@ -4,8 +4,6 @@ import json
 import re
 from importlib.resources import files
 
-from data_quality_checks.rules import requirements_for
-
 ALERT_CONTRACT = "contracts://quality/alert/v1"
 TRIAGE_CONTRACT = "contracts://quality/triage/v1"
 CONTRACT_FILES = {
@@ -34,7 +32,10 @@ def search_requirements(dataset: str, query: str, limit: int = 2) -> list[dict]:
 
     query_words = _words(query)
     matches = []
-    for item in requirements_for(dataset):
+    catalog = files(__package__).joinpath("data", "requirements.json")
+    for item in json.loads(catalog.read_text(encoding="utf-8")):
+        if item["dataset"] != dataset:
+            continue
         topic = _words(f"{item['check']} {item['field']}")
         searchable = _words(f"{item['title']} {item['text']}")
         score = 3 * len(query_words & topic) + len(query_words & searchable)

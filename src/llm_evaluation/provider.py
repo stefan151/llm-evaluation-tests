@@ -1,6 +1,5 @@
 import json
 
-from llm_evaluation.prompts import PROMPTS
 from llm_evaluation.rag import grounded_prompt
 from llm_evaluation.settings import ModelSettings
 
@@ -12,10 +11,10 @@ def open_model_client(settings: ModelSettings):
 
 
 def triage_alert(
-    client, *, model: str, alert: dict, api: str = "chat",
-    prompt_name: str = "candidate", context: dict | None = None,
+    client, *, model: str, alert: dict, context: dict, api: str = "chat",
+    prompt_name: str = "candidate",
 ) -> str:
-    prompt = grounded_prompt(context, prompt_name) if context else PROMPTS[prompt_name]
+    prompt = grounded_prompt(context, prompt_name)
     assess = {"chat": assess_chat_alert, "responses": assess_alert}[api]
     return assess(client, model=model, prompt=prompt, alert=alert)
 

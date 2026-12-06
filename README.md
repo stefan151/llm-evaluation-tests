@@ -4,21 +4,19 @@ Test whether an LLM can triage a data-quality alert. The runner retrieves the ma
 
 ## Run it
 
-Use Python 3.10 or newer in a virtual environment. The install includes the [CSV scanner](https://github.com/stefan151/data-quality-pytest-tests).
+Use Python 3.10 or newer in a virtual environment.
 
 ```text
 python -m pip install -e .
 ```
 
-Set `AI_MODEL` and `AI_API_KEY` for your model. Set `AI_BASE_URL` for a local server or another compatible endpoint. This command scans the Beijing PM2.5 dataset and evaluates its alerts.
+Set `AI_MODEL` and `AI_API_KEY` for your model. Set `AI_BASE_URL` for a local server or another compatible endpoint. This command runs three labeled alerts from the public Beijing PM2.5 dataset.
 
 ```text
 python -m llm_evaluation --dataset beijing_pm25
 ```
 
-Use `--help` for options. Run `python -m unittest discover -s tests` for offline checks.
-
-The source is in `src/llm_evaluation/`. Start with `__main__.py` for the runner, `rag.py` and `mcp_server.py` for retrieval, or `validator.py` for the reply checks.
+Omit `--dataset` to run all five public-data alerts. Use `--cases path/to/cases.json` for your own labeled alerts. [Case examples](src/llm_evaluation/data/public_alerts.json)
 
 <details>
 <summary>Start local Qwen on Windows</summary>
