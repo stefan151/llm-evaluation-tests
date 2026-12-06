@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts://quality/triage/v1",
+  "title": "Model triage response with requirement citation",
+  "type": "object",
+  "required": ["severity", "reason", "evidence_ids", "requirement_id"],
+  "additionalProperties": false,
+  "properties": {
+    "severity": {"enum": ["high", "medium", "low", "insufficient_evidence"]},
+    "reason": {"type": "string", "pattern": "\\S"},
+    "evidence_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}
+    },
+    "requirement_id": {"type": "string", "minLength": 1}
+  }
+}

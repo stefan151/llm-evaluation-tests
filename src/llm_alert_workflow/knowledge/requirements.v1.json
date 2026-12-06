@@ -1,0 +1,49 @@
+[
+  {
+    "id": "BIKE-HOUR-001",
+    "dataset": "bike_hourly",
+    "check": "duplicate",
+    "field": "timestamp",
+    "title": "Bike rental hours are unique",
+    "text": "One row represents one hourly rental observation. Flag each visible row whose timestamp equals the timestamp of another visible row.",
+    "source": "https://doi.org/10.24432/C5W894"
+  },
+  {
+    "id": "BIKE-TOTAL-001",
+    "dataset": "bike_hourly",
+    "check": "consistency",
+    "field": "rentals",
+    "components": ["casual", "registered"],
+    "title": "Total rentals reconcile with rider counts",
+    "text": "For each row, rentals must equal casual plus registered. Flag each row where all three counts are present and the reported total differs from the sum.",
+    "source": "https://doi.org/10.24432/C5W894"
+  },
+  {
+    "id": "AIR-HOUR-001",
+    "dataset": "beijing_pm25",
+    "check": "duplicate",
+    "field": "timestamp",
+    "title": "Air quality observation hours are unique",
+    "text": "One row represents one observation hour at the Beijing monitoring site. Flag each visible row whose timestamp equals the timestamp of another visible row.",
+    "source": "https://doi.org/10.24432/C5JS49"
+  },
+  {
+    "id": "AIR-MISSING-001",
+    "dataset": "beijing_pm25",
+    "check": "missing",
+    "field": "pm25",
+    "title": "PM2.5 measurement coverage",
+    "text": "The importer represents NA, NaN, and blanks as null. Flag each row whose pm25 value is null. Zero is a measured value.",
+    "source": "https://doi.org/10.24432/C5JS49"
+  },
+  {
+    "id": "AIR-RANGE-001",
+    "dataset": "beijing_pm25",
+    "check": "range",
+    "field": "pm25",
+    "min": 0,
+    "title": "PM2.5 concentration is nonnegative",
+    "text": "Flag a numeric PM2.5 concentration below 0 micrograms per cubic metre. Zero is valid. A null measurement belongs to the missing-value check. This range check has no upper bound.",
+    "source": "https://doi.org/10.24432/C5JS49"
+  }
+]
