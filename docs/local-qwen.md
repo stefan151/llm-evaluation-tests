@@ -18,4 +18,4 @@ Set these under **Edit environment variables for your account → User variables
 | `AI_MODEL` | `qwen3-4b-instruct-2507` |
 | `AI_API_KEY` | `local-only` |
 
-`local-only` is the token supplied to the local server in the command above. Run the example from the [workflow README](../README.md#run-it).
+`local-only` matches the token in the server command. [Run the eval](../README.md#run-it).

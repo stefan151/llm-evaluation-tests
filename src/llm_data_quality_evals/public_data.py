@@ -1,4 +1,4 @@
-"""Turn public-data scans into labeled cases for pytest."""
+"""Turn public-data scans into labeled eval cases."""
 
 import argparse
 import csv

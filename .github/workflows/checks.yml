@@ -16,17 +16,5 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -e .
-      - run: python -m llm_alert_workflow --help
-      - name: Validate the example alert
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-
-          from jsonschema import validate
-          from llm_alert_workflow.knowledge import ALERT_CONTRACT, read_contract
-
-          alert = json.loads(Path("examples/pm25_alert.json").read_text())
-          validate(alert, read_contract(ALERT_CONTRACT))
-          PY
+      - run: python -m llm_data_quality_evals --help
       - run: python -m unittest discover -s tests

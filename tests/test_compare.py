@@ -1,9 +1,8 @@
-from tempfile import TemporaryDirectory
-from pathlib import Path
-from dataclasses import replace
-from xml.etree import ElementTree
-
+import json
 import unittest
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from llm_data_quality_evals.compare import Report, read_report, summarize
 
@@ -47,31 +46,19 @@ class CompareTests(unittest.TestCase):
                     summarize(baseline, candidate)
 
     def test_read_report_distinguishes_grading_failures_from_run_errors(self):
-        tmp_path = self.tmp_path
-        examples = [
-            True,
-            False,
-        ]
-        for has_reply in examples:
-            with self.subTest(has_reply=has_reply):
-                suite = ElementTree.Element("testsuite")
-                properties = ElementTree.SubElement(suite, "properties")
-                for name, value in [
-                    ("eval_model", "test-model"),
-                    ("eval_api", "chat"),
-                    ("eval_prompt", "baseline"),
-                    ("eval_dataset", "abc"),
-                ]:
-                    ElementTree.SubElement(properties, "property", name=name, value=value)
-                case = ElementTree.SubElement(suite, "testcase", name="test_model_triages_alert[example]")
-                ElementTree.SubElement(case, "failure")
-                if has_reply:
-                    ElementTree.SubElement(case, "system-out").text = "Prompt: baseline\nRaw response:\ntext"
-                report_path = tmp_path / "baseline.xml"
-                ElementTree.ElementTree(suite).write(report_path)
+        path = self.tmp_path / "baseline.json"
+        case = {"id": "example", "raw_reply": "text", "failures": ["format"]}
+        report = {
+            "model": "test-model",
+            "api": "chat",
+            "prompt": "baseline",
+            "dataset": "abc",
+            "cases": [case],
+        }
+        path.write_text(json.dumps(report), encoding="utf-8")
+        self.assertEqual(read_report(path).cases, {"example": False})
 
-                if has_reply:
-                    assert read_report(report_path).cases == {"example": False}
-                else:
-                    with self.assertRaisesRegex(ValueError, "no completed model reply"):
-                        read_report(report_path)
+        del case["raw_reply"]
+        path.write_text(json.dumps(report), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "no completed model reply"):
+            read_report(path)

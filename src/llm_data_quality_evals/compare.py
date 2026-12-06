@@ -4,10 +4,6 @@ import argparse
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from xml.etree import ElementTree
-
-
-LIVE_TEST = "test_model_triages_alert["
 
 
 @dataclass(frozen=True)
@@ -20,48 +16,6 @@ class Report:
 
 
 def read_report(path: Path) -> Report:
-    if path.suffix.lower() == ".json":
-        return read_json_report(path)
-    suite = next(ElementTree.parse(path).getroot().iter("testsuite"), None)
-    if suite is None:
-        raise ValueError(f"{path} contains no pytest test suite")
-
-    properties = {
-        entry.get("name"): entry.get("value")
-        for entry in suite.findall("./properties/property")
-    }
-    fields = ("eval_model", "eval_api", "eval_prompt", "eval_dataset")
-    if not all(properties.get(field) for field in fields):
-        raise ValueError(f"{path} is missing live eval metadata")
-
-    cases = {}
-    for test in suite.findall("testcase"):
-        name = test.get("name", "")
-        if not name.startswith(LIVE_TEST) or not name.endswith("]"):
-            continue
-
-        case_id = name[len(LIVE_TEST):-1]
-        if case_id in cases:
-            raise ValueError(f"{path} contains repeated results for {case_id!r}")
-        output = test.findtext("system-out", default="")
-        if any(test.find(tag) is not None for tag in ("error", "skipped")) or (
-            "\nRaw response:\n" not in output
-        ):
-            raise ValueError(f"{path} has no completed model reply for {case_id!r}")
-        cases[case_id] = test.find("failure") is None
-
-    if not cases:
-        raise ValueError(f"{path} contains no live eval cases")
-    return Report(
-        model=properties["eval_model"],
-        api=properties["eval_api"],
-        prompt=properties["eval_prompt"],
-        dataset=properties["eval_dataset"],
-        cases=cases,
-    )
-
-
-def read_json_report(path: Path) -> Report:
     data = json.loads(path.read_text(encoding="utf-8"))
     fields = ("model", "api", "prompt", "dataset")
     if not isinstance(data, dict) or not all(isinstance(data.get(field), str) and data[field] for field in fields):
@@ -109,12 +63,12 @@ def summarize(baseline: Report, candidate: Report) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("baseline", type=Path, help="Baseline JSON or older JUnit report")
-    parser.add_argument("candidate", type=Path, help="Candidate JSON or older JUnit report")
+    parser.add_argument("baseline", type=Path, help="Baseline JSON report")
+    parser.add_argument("candidate", type=Path, help="Candidate JSON report")
     args = parser.parse_args()
     try:
         comparison = summarize(read_report(args.baseline), read_report(args.candidate))
-    except (ValueError, OSError, ElementTree.ParseError) as error:
+    except (ValueError, OSError) as error:
         parser.error(str(error))
     print(comparison)
 
