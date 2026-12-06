@@ -3,7 +3,7 @@ from hashlib import sha256
 from importlib.resources import files
 from pathlib import Path
 
-from llm_data_quality_evals.public_data import scan_api_dataset
+from llm_evaluation.public_data import scan_api_dataset
 
 
 def load_cases(path: Path | None = None, dataset: str | None = None) -> tuple[list[dict], str]:

@@ -3,8 +3,8 @@ import json
 
 import unittest
 
-from llm_data_quality_evals.grading import grade_response
-from llm_data_quality_evals.cases import load_cases
+from llm_evaluation.validator import validate_response
+from llm_evaluation.cases import load_cases
 
 
 def make_duplicate_case():
@@ -14,7 +14,7 @@ def make_duplicate_case():
     }
 
 
-class GradingTests(unittest.TestCase):
+class ValidatorTests(unittest.TestCase):
     def test_response_checks(self):
         duplicate_case = make_duplicate_case()
         examples = [
@@ -33,7 +33,7 @@ class GradingTests(unittest.TestCase):
             with self.subTest(severity=severity):
                 raw = json.dumps({"severity": severity, "reason": reason, "evidence_ids": evidence_ids})
 
-                failures = grade_response(raw, duplicate_case)
+                failures = validate_response(raw, duplicate_case)
 
                 assert [failure.split(":", 1)[0] for failure in failures] == expected_checks
 
@@ -49,7 +49,7 @@ class GradingTests(unittest.TestCase):
         ]
         for raw in examples:
             with self.subTest(raw=raw):
-                assert grade_response(raw, duplicate_case)[0].startswith("format:")
+                assert validate_response(raw, duplicate_case)[0].startswith("format:")
 
     def test_insufficient_evidence_rejects_even_a_known_citation(self):
         case = {
@@ -61,12 +61,12 @@ class GradingTests(unittest.TestCase):
             '"evidence_ids":["r301"]}'
         )
 
-        failures = grade_response(raw, case)
+        failures = validate_response(raw, case)
 
         assert failures == ["evidence: expected [], got ['r301']"]
 
     def test_duplicate_suspicion_requires_a_visible_partner(self):
-        seed_cases, _ = load_cases(Path(__file__).resolve().parents[1] / "src/llm_data_quality_evals/data/alerts.json")
+        seed_cases, _ = load_cases(Path(__file__).resolve().parents[1] / "src/llm_evaluation/data/alerts.json")
         case = next(case for case in seed_cases if case["id"] == "duplicate_partner_absent")
         unsupported_response = {
             "severity": "high",
@@ -79,15 +79,15 @@ class GradingTests(unittest.TestCase):
             "evidence_ids": [],
         }
 
-        assert grade_response(json.dumps(unsupported_response), case) == [
+        assert validate_response(json.dumps(unsupported_response), case) == [
             "severity: expected 'insufficient_evidence', got 'high'",
             "unknown record IDs: ['r399']",
             "evidence: expected [], got ['r301', 'r399']",
         ]
-        assert grade_response(json.dumps(grounded_response), case) == []
+        assert validate_response(json.dumps(grounded_response), case) == []
 
     def test_duplicate_pair_in_excerpt_rejects_unnecessary_abstention(self):
-        seed_cases, _ = load_cases(Path(__file__).resolve().parents[1] / "src/llm_data_quality_evals/data/alerts.json")
+        seed_cases, _ = load_cases(Path(__file__).resolve().parents[1] / "src/llm_evaluation/data/alerts.json")
         case = next(case for case in seed_cases if case["id"] == "duplicate_pair_in_excerpt")
         grounded_response = {
             "severity": "high",
@@ -100,14 +100,14 @@ class GradingTests(unittest.TestCase):
             "evidence_ids": [],
         }
 
-        assert grade_response(json.dumps(grounded_response), case) == []
-        assert grade_response(json.dumps(abstaining_response), case) == [
+        assert validate_response(json.dumps(grounded_response), case) == []
+        assert validate_response(json.dumps(abstaining_response), case) == [
             "severity: expected 'high', got 'insufficient_evidence'",
             "evidence: expected ['r1101', 'r1103'], got []",
         ]
 
     def test_duplicate_pair_rejects_observed_markdown_wrapper(self):
-        seed_cases, _ = load_cases(Path(__file__).resolve().parents[1] / "src/llm_data_quality_evals/data/alerts.json")
+        seed_cases, _ = load_cases(Path(__file__).resolve().parents[1] / "src/llm_evaluation/data/alerts.json")
         case = next(case for case in seed_cases if case["id"] == "duplicate_pair")
         reply = {
             "severity": "high",
@@ -116,7 +116,7 @@ class GradingTests(unittest.TestCase):
         }
         raw_reply = "```json\n" + json.dumps(reply) + "\n```"
 
-        failures = grade_response(raw_reply, case)
+        failures = validate_response(raw_reply, case)
         self.assertEqual(len(failures), 1)
         self.assertTrue(failures[0].startswith("format:"))
-        self.assertEqual(grade_response(json.dumps(reply), case), [])
+        self.assertEqual(validate_response(json.dumps(reply), case), [])

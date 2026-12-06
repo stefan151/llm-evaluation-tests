@@ -8,7 +8,7 @@ from zipfile import BadZipFile
 from data_quality_checks import public_data
 
 from data_quality_checks.orders import write_report
-from llm_data_quality_evals.reference import label_case
+from llm_evaluation.reference import label_case
 
 
 def label_scan(scan: dict) -> dict:

@@ -14,7 +14,7 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict:
     return result
 
 
-def grade_response(raw: str, case: dict, *, schema: dict | None = None) -> list[str]:
+def validate_response(raw: str, case: dict, *, schema: dict | None = None) -> list[str]:
     """Return all failed checks that can be evaluated for this response."""
     try:
         response = json.loads(raw, object_pairs_hook=_unique_object)

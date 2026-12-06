@@ -15,7 +15,7 @@ CONTRACT_FILES = {
 
 
 def _load(name: str):
-    package_file = files("llm_alert_workflow").joinpath("knowledge").joinpath(name)
+    package_file = files(__package__).joinpath("schemas", name)
     return json.loads(package_file.read_text(encoding="utf-8"))
 
 

@@ -1,8 +1,8 @@
 import json
 
-from llm_alert_workflow.prompts import PROMPTS
-from llm_alert_workflow.rag import grounded_prompt
-from llm_alert_workflow.settings import ModelSettings
+from llm_evaluation.prompts import PROMPTS
+from llm_evaluation.rag import grounded_prompt
+from llm_evaluation.settings import ModelSettings
 
 
 def open_model_client(settings: ModelSettings):

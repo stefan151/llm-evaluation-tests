@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import unittest
 
-from llm_alert_workflow.provider import assess_alert, assess_chat_alert
+from llm_evaluation.provider import assess_alert, assess_chat_alert
 
 
 class ProviderTests(unittest.TestCase):

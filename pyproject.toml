@@ -19,5 +19,4 @@ dependencies = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-llm_alert_workflow = ["knowledge/*.json"]
-llm_data_quality_evals = ["data/*.json"]
+llm_evaluation = ["data/*.json", "schemas/*.json"]

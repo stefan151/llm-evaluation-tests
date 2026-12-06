@@ -4,7 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from llm_data_quality_evals.compare import Report, read_report, summarize
+from llm_evaluation.compare import Report, read_report, summarize
 
 
 class CompareTests(unittest.TestCase):

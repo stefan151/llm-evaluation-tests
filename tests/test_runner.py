@@ -4,9 +4,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from llm_alert_workflow.settings import ModelSettings
-from llm_data_quality_evals.__main__ import run_evals
-from llm_data_quality_evals.compare import read_report
+from llm_evaluation.settings import ModelSettings
+from llm_evaluation.__main__ import run_evals
+from llm_evaluation.compare import read_report
 
 
 class RunnerTests(unittest.TestCase):
@@ -21,8 +21,8 @@ class RunnerTests(unittest.TestCase):
         settings = ModelSettings("http://localhost:1234/v1", "test-model", "local-only")
 
         with (
-            patch("llm_data_quality_evals.__main__.open_model_client"),
-            patch("llm_data_quality_evals.__main__.triage_alert", return_value=raw) as model,
+            patch("llm_evaluation.__main__.open_model_client"),
+            patch("llm_evaluation.__main__.triage_alert", return_value=raw) as model,
         ):
             report = run_evals([case], "test-hash", settings)
 

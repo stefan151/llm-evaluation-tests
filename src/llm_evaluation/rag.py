@@ -3,7 +3,7 @@
 import json
 import sys
 
-from llm_alert_workflow.knowledge import ALERT_CONTRACT, TRIAGE_CONTRACT
+from llm_evaluation.requirements import ALERT_CONTRACT, TRIAGE_CONTRACT
 
 
 async def retrieve_grounding(alerts: dict[str, dict]) -> dict[str, dict]:
@@ -13,7 +13,7 @@ async def retrieve_grounding(alerts: dict[str, dict]) -> dict[str, dict]:
 
     server = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "llm_alert_workflow.mcp_server"],
+        args=["-m", "llm_evaluation.mcp_server"],
     )
     contexts = {}
     transport = stdio_client(server, errlog=sys.stderr)

@@ -11,12 +11,12 @@ from data_quality_checks.orders import write_report
 from data_quality_checks.public_data import SOURCES
 from openai import OpenAIError
 
-from llm_alert_workflow.prompts import PROMPTS
-from llm_alert_workflow.provider import open_model_client, triage_alert
-from llm_alert_workflow.rag import retrieve_grounding
-from llm_alert_workflow.settings import load_model_settings
-from llm_data_quality_evals.cases import load_cases
-from llm_data_quality_evals.grading import grade_response
+from llm_evaluation.cases import load_cases
+from llm_evaluation.prompts import PROMPTS
+from llm_evaluation.provider import open_model_client, triage_alert
+from llm_evaluation.rag import retrieve_grounding
+from llm_evaluation.settings import load_model_settings
+from llm_evaluation.validator import validate_response
 
 
 def run_evals(cases, case_hash, settings, api="chat", prompt="candidate"):
@@ -42,7 +42,7 @@ def run_evals(cases, case_hash, settings, api="chat", prompt="candidate"):
                 prompt_name=prompt, context=context,
             )
             schema = context["response_schema"] if context else None
-            failures = grade_response(raw, case, schema=schema)
+            failures = validate_response(raw, case, schema=schema)
             results.append({"id": case["id"], "raw_reply": raw, "failures": failures})
     return {"model": settings.model, "api": api, "prompt": prompt, "dataset": case_hash, "cases": results}
 

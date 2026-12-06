@@ -13,10 +13,12 @@ python -m pip install -e .
 Set `AI_MODEL` and `AI_API_KEY` for your model. Set `AI_BASE_URL` for a local server or another compatible endpoint. This command scans the Beijing PM2.5 dataset and evaluates its alerts.
 
 ```text
-python -m llm_data_quality_evals --dataset beijing_pm25
+python -m llm_evaluation --dataset beijing_pm25
 ```
 
 Use `--help` for options. Run `python -m unittest discover -s tests` for offline checks.
+
+The source is in `src/llm_evaluation/`. Start with `__main__.py` for the runner, `rag.py` and `mcp_server.py` for retrieval, or `validator.py` for the reply checks.
 
 <details>
 <summary>Start local Qwen on Windows</summary>

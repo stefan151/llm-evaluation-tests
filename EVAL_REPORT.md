@@ -24,8 +24,8 @@ All six failures were severity mismatches. On `BIKE-TOTAL-001`, both prompts ret
 Prepare the cases once so both prompts see the same inputs. Run both evals even when they report failures. [Setup](README.md#run-it)
 
 ```text
-python -m llm_data_quality_evals.public_data
-python -m llm_data_quality_evals --cases reports/public/rag-cases.json --prompt baseline --output reports/baseline.json
-python -m llm_data_quality_evals --cases reports/public/rag-cases.json --output reports/candidate.json
-python -m llm_data_quality_evals.compare reports/baseline.json reports/candidate.json
+python -m llm_evaluation.public_data
+python -m llm_evaluation --cases reports/public/rag-cases.json --prompt baseline --output reports/baseline.json
+python -m llm_evaluation --cases reports/public/rag-cases.json --output reports/candidate.json
+python -m llm_evaluation.compare reports/baseline.json reports/candidate.json
 ```

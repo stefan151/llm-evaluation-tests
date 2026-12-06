@@ -6,11 +6,11 @@ import sys
 
 import unittest
 
-from llm_alert_workflow.knowledge import ALERT_CONTRACT, TRIAGE_CONTRACT, search_requirements
-from llm_alert_workflow.rag import grounded_prompt, retrieve_grounding
+from llm_evaluation.requirements import ALERT_CONTRACT, TRIAGE_CONTRACT, search_requirements
+from llm_evaluation.rag import grounded_prompt, retrieve_grounding
 
-from llm_data_quality_evals.grading import grade_response
-from llm_data_quality_evals.public_data import scan_dataset
+from llm_evaluation.validator import validate_response
+from llm_evaluation.public_data import scan_dataset
 
 
 def make_air_scan(tmp_path):
@@ -53,10 +53,10 @@ class GroundingTests(unittest.TestCase):
         public_air_scan = make_air_scan(self.tmp_path)
         case = next(case for case in public_air_scan["cases"] if case["id"] == "AIR-MISSING-001")
         reply = {**case["expected"], "reason": "One row has a null measurement."}
-        assert grade_response(json.dumps(reply), case) == []
+        assert validate_response(json.dumps(reply), case) == []
 
         reply["requirement_id"] = "BIKE-TOTAL-001"
-        assert grade_response(json.dumps(reply), case) == [
+        assert validate_response(json.dumps(reply), case) == [
             "requirement citation: expected 'AIR-MISSING-001', got 'BIKE-TOTAL-001'"
         ]
 
@@ -66,7 +66,7 @@ class GroundingTests(unittest.TestCase):
         import mcp
         server = mcp.StdioServerParameters(
             command=sys.executable,
-            args=["-m", "llm_alert_workflow.mcp_server", "--data-dir", str(tmp_path)],
+            args=["-m", "llm_evaluation.mcp_server", "--data-dir", str(tmp_path)],
         )
 
         async def inspect():
@@ -102,4 +102,4 @@ class GroundingTests(unittest.TestCase):
         assert "AIR-MISSING-001" in prompt
         assert "r000001" not in prompt
         reply = {**case["expected"], "reason": "One row has a null measurement."}
-        assert grade_response(json.dumps(reply), case, schema=context["response_schema"]) == []
+        assert validate_response(json.dumps(reply), case, schema=context["response_schema"]) == []

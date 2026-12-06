@@ -10,7 +10,7 @@ from mcp.types import ToolAnnotations
 
 from data_quality_checks.public_data import scan_dataset as scan_public_dataset
 
-from llm_alert_workflow.knowledge import (
+from llm_evaluation.requirements import (
     ALERT_CONTRACT,
     TRIAGE_CONTRACT,
     read_contract,
