@@ -21,10 +21,10 @@ All six failures were severity mismatches. On `BIKE-TOTAL-001`, both prompts ret
 
 ## Repeat the run
 
-Both commands use the same five bundled alerts. Run both evals even when they report failures. [Setup](README.md#run-it)
+Supply the original five labeled alerts and rule catalog from the revision that produced this report. Run both evals even when they report failures. [Setup](README.md#evaluate-model-triage)
 
 ```text
-python -m llm_evaluation --prompt baseline --output reports/baseline.json
-python -m llm_evaluation --output reports/candidate.json
+python -m llm_evaluation --cases cases.json --rules rules.json --prompt baseline --output reports/baseline.json
+python -m llm_evaluation --cases cases.json --rules rules.json --output reports/candidate.json
 python -m llm_evaluation.compare reports/baseline.json reports/candidate.json
 ```

@@ -1,8 +1,9 @@
-"""Dataset-scoped retrieval over packaged requirements and API contracts."""
+"""Retrieve runtime requirements and packaged API contracts."""
 
 import json
 import re
 from importlib.resources import files
+from pathlib import Path
 
 ALERT_CONTRACT = "contracts://quality/alert/v1"
 TRIAGE_CONTRACT = "contracts://quality/triage/v1"
@@ -21,25 +22,46 @@ def read_contract(uri: str) -> dict:
     return _load(CONTRACT_FILES[uri])
 
 
+def load_requirements(path: Path) -> list[dict]:
+    """Read the rules supplied for this run and check that each can be cited.
+
+    A rule without a dataset applies to any dataset.
+    """
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    required = ("id", "check", "field", "title", "text")
+    optional = ("dataset", "source")
+    if not isinstance(catalog, list) or not catalog or not all(
+        isinstance(rule, dict)
+        and all(isinstance(rule.get(key), str) and rule[key].strip() for key in required)
+        and all(key not in rule or (isinstance(rule[key], str) and rule[key].strip()) for key in optional)
+        for rule in catalog
+    ):
+        raise ValueError("Rules must be a JSON array with an ID, check, field, title, and text for each rule.")
+    if len({rule["id"] for rule in catalog}) != len(catalog):
+        raise ValueError("Each rule needs a unique ID.")
+    return catalog
+
+
 def _words(value: str) -> set[str]:
-    return set(re.findall(r"[a-z0-9]+", value.casefold()))
+    return set(re.findall(r"[^\W_]+", value.casefold()))
 
 
-def search_requirements(dataset: str, query: str, limit: int = 2) -> list[dict]:
-    """Rank keyword overlap within one dataset. Omit results with no matching words."""
+def search_requirements(catalog: list[dict], dataset: str, query: str, limit: int = 2) -> list[dict]:
+    """Rank matching rules and prefer the dataset-specific rule when scores tie."""
     if not 1 <= limit <= 5:
         raise ValueError("limit must be between 1 and 5.")
 
     query_words = _words(query)
     matches = []
-    catalog = files(__package__).joinpath("data", "requirements.json")
-    for item in json.loads(catalog.read_text(encoding="utf-8")):
-        if item["dataset"] != dataset:
+    for item in catalog:
+        rule_dataset = item.get("dataset")
+        if rule_dataset is not None and rule_dataset != dataset:
             continue
         topic = _words(f"{item['check']} {item['field']}")
         searchable = _words(f"{item['title']} {item['text']}")
+        # A match on the check or field counts more than a match in the description.
         score = 3 * len(query_words & topic) + len(query_words & searchable)
         if score:
-            matches.append((score, item))
-    matches.sort(key=lambda match: (-match[0], match[1]["id"]))
-    return [{**item, "score": score} for score, item in matches[:limit]]
+            matches.append((score, rule_dataset == dataset, item))
+    matches.sort(key=lambda match: (-match[0], not match[1], match[2]["id"]))
+    return [{**item, "score": score} for score, _, item in matches[:limit]]

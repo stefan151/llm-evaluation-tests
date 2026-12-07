@@ -2,7 +2,7 @@
 
 Test whether an LLM can triage a data-quality alert. The runner retrieves the matching rule and JSON contract through MCP, then grades the model's format, severity, and citations.
 
-## Run it
+## Evaluate model triage
 
 Use Python 3.10 or newer in a virtual environment.
 
@@ -10,13 +10,38 @@ Use Python 3.10 or newer in a virtual environment.
 python -m pip install -e .
 ```
 
-Set `AI_MODEL` and `AI_API_KEY` for your model. Set `AI_BASE_URL` for a local server or another compatible endpoint. This command runs three labeled alerts from the public Beijing PM2.5 dataset.
+Set `AI_MODEL` and `AI_API_KEY` for your model. Set `AI_BASE_URL` for a local server or another compatible endpoint. Supply labeled alerts and their rules for each run.
 
 ```text
-python -m llm_evaluation --dataset beijing_pm25
+python -m llm_evaluation --cases path/to/cases.json --rules path/to/rules.json
 ```
 
-Omit `--dataset` to run all five public-data alerts. Use `--cases path/to/cases.json` for your own labeled alerts. [Case examples](src/llm_evaluation/data/public_alerts.json)
+- The cases file is a JSON array or an object with a `cases` array. Each case has an `id`, an `alert`, and `expected` values for `severity`, `evidence_ids`, and `requirement_id`. The alert's `dataset` can be any nonempty name. [Alert contract](src/llm_evaluation/schemas/alert.v1.schema.json)
+- The rules file is a JSON array. Each rule has a unique `id`, `check`, `field`, `title`, and `text`. Add `dataset` to scope a rule to one dataset. Omit it to reuse the rule across datasets. `source` is optional.
+- `--dataset` filters the supplied labeled cases by name. `--case` runs one case by ID.
+
+## Scan a dataset
+
+Use `scan` to check a table with any column names. It runs all three quality layers by default and prints a JSON report. It runs locally without model credentials.
+
+```text
+python -m llm_evaluation scan --dataset orders.csv
+python -m llm_evaluation scan --dataset orders.json --layer profile
+python -m llm_evaluation scan --dataset inventory.sqlite --table orders --layer duplicates --columns order_id
+python -m llm_evaluation scan --dataset https://example.com/api/orders --layer outliers --columns amount
+```
+
+| Layer | What it reports |
+| --- | --- |
+| `profile` | Inferred column types, missing counts, distinct nonmissing counts, up to five distinct samples per column, and min/max for numeric columns. |
+| `duplicates` | Groups of matching rows and the number of extra copies. It compares entire rows by default. Use `--columns` to compare a key such as `order_id`. |
+| `outliers` | Numeric readings outside the quartile bounds. The bounds extend 1.5 times the interquartile range below the first quartile and above the third quartile. |
+
+Layer descriptions are also available in `scan --help`. [Layer definitions](src/llm_evaluation/data/quality_layers.json)
+
+Use a file path or a URL that returns the data. JSON can be an array of row objects or an object with a `rows` array. Each cell can contain a string, number, boolean, or null. Use `--format csv` or `--format json` if the response provides neither a recognized file extension nor a data content type. Blank text, nulls, and absent JSON fields count as missing. The report numbers data rows starting at 1.
+
+For SQLite, pass the database file and a table or view name. The scan opens the database read-only. For a server database, expose the result of a read-only query through a JSON endpoint or save it as a local JSON or CSV file. The scanner reads one complete result into memory, so for a paginated API provide the combined result when you want whole-dataset counts.
 
 <details>
 <summary>Start local Qwen on Windows</summary>

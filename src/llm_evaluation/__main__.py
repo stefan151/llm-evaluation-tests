@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import sys
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,21 +11,26 @@ from tempfile import TemporaryDirectory
 from jsonschema import ValidationError
 from openai import OpenAIError
 
-from llm_evaluation.cases import DATASETS, load_cases
+from llm_evaluation.cases import load_cases
 from llm_evaluation.provider import open_model_client, triage_alert
 from llm_evaluation.rag import retrieve_grounding
+from llm_evaluation.requirements import load_requirements
 from llm_evaluation.settings import load_model_settings
 from llm_evaluation.validator import validate_response
 
 
-def run_evals(cases, case_hash, settings, api="chat", prompt="candidate"):
+def run_evals(cases, case_hash, settings, api="chat", prompt="candidate", *, rules_path: Path):
+    """Look up each alert's rule, ask the model to triage it, and grade the reply."""
     # The answer key stays in the runner. Retrieval and the model receive the alert.
-    contexts = asyncio.run(retrieve_grounding({case["id"]: case["alert"] for case in cases}))
+    alerts = {case["id"]: case["alert"] for case in cases}
+    contexts = asyncio.run(retrieve_grounding(alerts, rules_path))
+    # Verify rule lookup before calling the model so every reply uses the intended rule.
     for case in cases:
         expected = case["expected"]["requirement_id"]
         found = contexts[case["id"]]["requirement"]["id"]
         if found != expected:
             raise ValueError(f"Retrieval for {case['id']} expected {expected!r}, got {found!r}.")
+    # Include the rules and schemas in the hash used to compare runs.
     context_text = json.dumps(contexts, sort_keys=True)
     case_hash = sha256((case_hash + context_text).encode("utf-8")).hexdigest()
 
@@ -41,25 +47,36 @@ def run_evals(cases, case_hash, settings, api="chat", prompt="candidate"):
     return {"model": settings.model, "api": api, "prompt": prompt, "dataset": case_hash, "cases": results}
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    inputs = parser.add_mutually_exclusive_group()
-    inputs.add_argument("--cases", type=Path, help="Use a labeled JSON case file")
-    inputs.add_argument("--dataset", choices=DATASETS, help="Run bundled alerts from one public dataset")
+def main(argv: list[str] | None = None) -> int:
+    """Run a table scan or evaluate the model on labeled alerts."""
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["scan"]:
+        from llm_evaluation.scan import main as scan_main
+
+        return scan_main(argv[1:])
+
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="For data-quality layers on a table, run python -m llm_evaluation scan --help.",
+    )
+    parser.add_argument("--cases", type=Path, required=True, help="Read labeled alerts from JSON")
+    parser.add_argument("--rules", type=Path, required=True, help="Read the rule catalog from JSON")
+    parser.add_argument("--dataset", help="Filter the supplied cases by dataset name")
     parser.add_argument("--case", help="Run one alert by ID")
     parser.add_argument("--api", choices=("chat", "responses"), default="chat")
     parser.add_argument("--prompt", choices=("baseline", "candidate"), default="candidate")
     parser.add_argument("--output", type=Path, help="Save a JSON report with the raw replies")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     try:
-        settings = load_model_settings()
         cases, case_hash = load_cases(args.cases, args.dataset)
+        load_requirements(args.rules)
         if args.case:
             cases = [case for case in cases if case["id"] == args.case]
             if not cases:
                 raise ValueError(f"No case with ID {args.case!r}.")
-        report = run_evals(cases, case_hash, settings, args.api, args.prompt)
+        settings = load_model_settings()
+        report = run_evals(cases, case_hash, settings, args.api, args.prompt, rules_path=args.rules)
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)
             with TemporaryDirectory(dir=args.output.parent) as directory:

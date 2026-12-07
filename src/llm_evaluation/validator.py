@@ -5,6 +5,7 @@ from jsonschema import Draft202012Validator
 
 
 def _unique_object(pairs: list[tuple[str, object]]) -> dict:
+    """Catch duplicate JSON keys before the parser overwrites the earlier values."""
     result = {}
     for key, value in pairs:
         if key in result:
@@ -14,7 +15,10 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict:
 
 
 def validate_response(raw: str, case: dict, *, schema: dict) -> list[str]:
-    """Return all failed checks that can be evaluated for this response."""
+    """Check the reply's format, then grade its severity and citations.
+
+    An empty list means the reply passed every check.
+    """
     try:
         response = json.loads(raw, object_pairs_hook=_unique_object)
     except ValueError as error:
@@ -34,6 +38,7 @@ def validate_response(raw: str, case: dict, *, schema: dict) -> list[str]:
     if response["severity"] != expected["severity"]:
         failures.append(f"severity: expected {expected['severity']!r}, got {response['severity']!r}")
 
+    # Citation order is irrelevant. The cited IDs must match the expected set.
     cited_ids = set(response["evidence_ids"])
     known_ids = {row["record_id"] for row in case["alert"]["rows"]}
     unknown_ids = cited_ids - known_ids

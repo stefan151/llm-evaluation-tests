@@ -16,6 +16,7 @@ class Report:
 
 
 def read_report(path: Path) -> Report:
+    """Read a completed run and keep the pass or fail result for each case."""
     data = json.loads(path.read_text(encoding="utf-8"))
     fields = ("model", "api", "prompt", "dataset")
     if not isinstance(data, dict) or not all(isinstance(data.get(field), str) and data[field] for field in fields):
@@ -38,6 +39,7 @@ def read_report(path: Path) -> Report:
 
 
 def summarize(baseline: Report, candidate: Report) -> str:
+    """Compare two runs on the same inputs and show which cases changed."""
     if (baseline.prompt, candidate.prompt) != ("baseline", "candidate"):
         raise ValueError("Pass the baseline report first and the candidate report second")
     if (baseline.api, baseline.model) != (candidate.api, candidate.model):

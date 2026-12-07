@@ -1,0 +1,5 @@
+{
+  "profile": "Infer each column's type and report missing counts, distinct counts, sample values, and numeric ranges.",
+  "duplicates": "Find exact duplicate rows, or compare only the columns selected with --columns.",
+  "outliers": "Flag numeric values below Q1 minus 1.5 times the interquartile range or above Q3 plus that amount."
+}
