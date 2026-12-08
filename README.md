@@ -1,63 +1,85 @@
 # LLM Evaluation Tests
 
-Test whether an LLM can triage a data-quality alert. The runner retrieves the matching rule and JSON contract through MCP, then grades the model's format, severity, and citations.
+Give this project a dataset and it checks how well a language model can find missing values, duplicate rows, and numeric outliers. Python calculates the reference answers from the data you supply. The model gets the same rows and a rule that explains what to look for, then Python grades the reply.
 
-## Evaluate model triage
+## Run your first evaluation
 
-Use Python 3.10 or newer in a virtual environment.
+From the repository, install the project in a Python 3.10 or newer virtual environment.
 
-```text
+```sh
 python -m pip install -e .
 ```
 
-Set `AI_MODEL` and `AI_API_KEY` for your model. Set `AI_BASE_URL` for a local server or another compatible endpoint. Supply labeled alerts and their rules for each run.
+Set `AI_MODEL`, `AI_API_KEY`, and `AI_BASE_URL` in the terminal that will run the evaluation. They identify the model, its credentials, and your running OpenAI-compatible endpoint. The CLI uses Chat Completions by default. Use `--api responses` if your endpoint supports the Responses API.
 
-```text
-python -m llm_evaluation --cases path/to/cases.json --rules path/to/rules.json
-```
+Try it with a CSV you already have, or use the public Iris dataset.
 
-- The cases file is a JSON array or an object with a `cases` array. Each case has an `id`, an `alert`, and `expected` values for `severity`, `evidence_ids`, and `requirement_id`. The alert's `dataset` can be any nonempty name. [Alert contract](src/llm_evaluation/schemas/alert.v1.schema.json)
-- The rules file is a JSON array. Each rule has a unique `id`, `check`, `field`, `title`, and `text`. Add `dataset` to scope a rule to one dataset. Omit it to reuse the rule across datasets. `source` is optional.
-- `--dataset` filters the supplied labeled cases by name. `--case` runs one case by ID.
-
-## Scan a dataset
-
-Use `scan` to check a table with any column names. It runs all three quality layers by default and prints a JSON report. It runs locally without model credentials.
-
-```text
+```sh
 python -m llm_evaluation scan --dataset orders.csv
-python -m llm_evaluation scan --dataset orders.json --layer profile
-python -m llm_evaluation scan --dataset inventory.sqlite --table orders --layer duplicates --columns order_id
-python -m llm_evaluation scan --dataset https://example.com/api/orders --layer outliers --columns amount
+python -m llm_evaluation scan --dataset "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/iris.csv"
 ```
 
-| Layer | What it reports |
+The same rules apply to both inputs. The scanner reads the columns from the table you give it, and the worked examples in the rule catalog illustrate the method with separate sample values. [Built-in quality rules](src/llm_evaluation/data/quality_layers.json)
+
+## What happens during a scan
+
+1. **Python reads the table and builds the answer key.** It calculates which rows each rule should flag. Python and the model use the same rows and columns, with a shared limit of 10,000 rows. Row IDs start at `1` for the first data row.
+2. **The runner looks up the rule through MCP.** Each evaluation starts a local Model Context Protocol (MCP) subprocess and closes it when the lookup finishes. The subprocess supplies the rule and the JSON contracts. Adding the retrieved rule to the model prompt is the retrieval-augmented generation (RAG) step. [Input contract](src/llm_evaluation/schemas/alert.v1.schema.json) · [Reply contract](src/llm_evaluation/schemas/triage.v1.schema.json)
+3. **The model checks the table.** Each selected check gets one request with its rule, the column names, and all selected rows. Each row carries an ID so the model can cite it. The default `candidate` prompt explains the row layout and asks for a JSON reply with `requirement_id`, `severity`, `evidence_ids`, and `reason`. Python keeps its calculations and expected IDs in the local grader.
+4. **Python grades the reply.** It checks the JSON format, then compares the cited rule, severity, and exact set of row IDs with the answer key. The reports show why a reply received its grade.
+
+The complete table and the model's reply need to fit the endpoint's context window. Use `--max-rows` to lower the limit for both sides or `--columns` to focus on specific fields.
+
+## Choose a dataset and checks
+
+The scanner accepts local CSV and JSON files, URLs that return CSV or JSON, and local SQLite tables or views. JSON can be an array of record objects or an object with a `rows` array. Cells can contain strings, numbers, booleans, or null. Blank text, nulls, and absent JSON fields count as missing. For a remote database or paginated API, export the records or provide a query result in a single CSV or JSON response.
+
+The scan runs all three checks by default. Use `--layer` to run one at a time.
+
+| Check | What it looks for |
 | --- | --- |
-| `profile` | Inferred column types, missing counts, distinct nonmissing counts, up to five distinct samples per column, and min/max for numeric columns. |
-| `duplicates` | Groups of matching rows and the number of extra copies. It compares entire rows by default. Use `--columns` to compare a key such as `order_id`. |
-| `outliers` | Numeric readings outside the quartile bounds. The bounds extend 1.5 times the interquartile range below the first quartile and above the third quartile. |
+| `profile` | Grades whether the model finds rows with missing cells. Python also records column types, missing and distinct counts, and numeric ranges in the debug log. |
+| `duplicates` | Finds exact matches across all selected columns. Every row in a matching group counts, including its first occurrence. |
+| `outliers` | Checks each eligible numeric column separately. It flags values strictly below `Q1 - 1.5 × IQR` or above `Q3 + 1.5 × IQR`, where IQR is `Q3 - Q1`. |
 
-Layer descriptions are also available in `scan --help`. [Layer definitions](src/llm_evaluation/data/quality_layers.json)
-
-Use a file path or a URL that returns the data. JSON can be an array of row objects or an object with a `rows` array. Each cell can contain a string, number, boolean, or null. Use `--format csv` or `--format json` if the response provides neither a recognized file extension nor a data content type. Blank text, nulls, and absent JSON fields count as missing. The report numbers data rows starting at 1.
-
-For SQLite, pass the database file and a table or view name. The scan opens the database read-only. For a server database, expose the result of a read-only query through a JSON endpoint or save it as a local JSON or CSV file. The scanner reads one complete result into memory, so for a paginated API provide the combined result when you want whole-dataset counts.
-
-<details>
-<summary>Start local Qwen on Windows</summary>
-
-Use the Q4_K_M model and x64 Vulkan build. [Qwen weights](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/blob/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf) · [llama.cpp b12977](https://github.com/ggml-org/llama.cpp/releases/tag/b12977)
-
-```powershell
-& '<path-to-llama-server.exe>' -m '<path-to-model.gguf>' `
-  --host 127.0.0.1 --port 1234 --alias qwen3-4b-instruct-2507 `
-  --ctx-size 4096 --n-gpu-layers 99 --parallel 1 --api-key local-only --no-ui
+```sh
+python -m llm_evaluation scan --dataset orders.json --layer profile
+python -m llm_evaluation scan --dataset orders.csv --layer outliers --columns amount --max-rows 500
+python -m llm_evaluation scan --dataset inventory.sqlite --table orders --layer duplicates --columns order_id
 ```
 
-In Windows user environment variables, set `AI_BASE_URL=http://127.0.0.1:1234/v1`, `AI_MODEL=qwen3-4b-instruct-2507`, and `AI_API_KEY=local-only`. Reopen your terminal or IDE after changing them and leave the model server running.
+Use `--format csv` or `--format json` when the input format cannot be inferred. SQLite connections open in read-only mode. For the full list of options, run `python -m llm_evaluation scan --help`.
 
-</details>
+## See why a check passed or failed
 
-## Results
+The CLI prints the location of a timestamped run folder under `reports/runs/`, relative to where you ran the command. Open `summary.txt` first.
 
-Qwen passed 1 of 5 public alerts with the baseline prompt and 3 of 5 with the candidate. [Eval report](EVAL_REPORT.md)
+| File | What you'll find |
+| --- | --- |
+| `summary.txt` | Pass/fail by check, reply format errors, what Python expected, and what the model returned. Failed checks show missing and unexpected row IDs, with Python's matching groups or outlier bounds where applicable. If the run stops early, this file shows the error. |
+| `report.json` | The raw model replies and grading differences from a completed run, including runs with failed checks. |
+| `debug.log` | The execution trace, including dataset parsing, Python's counts and cutoffs, MCP lookups, model response times, and grading details. |
+
+Add `--debug` to mirror diagnostics in the terminal and include up to three sample rows from a scan. Use `--report-dir` to choose another folder for run files. Scan JSON goes to stdout, and the run path and diagnostics go to stderr.
+
+A run exits with `0` when all checks pass, `1` when a model reply fails grading, or `2` for a handled run error such as a missing file or unreachable endpoint.
+
+## Compare the two prompts
+
+Run the same scan with `--prompt baseline` and `--prompt candidate`. Keep the model, API, dataset, selected checks, and row limit the same. Use the `report.json` in each run folder and pass the baseline path first to see which checks improved or regressed.
+
+```sh
+python -m llm_evaluation.compare "path/to/baseline/report.json" "path/to/candidate/report.json"
+```
+
+## Evaluate your own labeled alerts
+
+Use labeled alerts when you already know the expected outcome and want to check how the model handles specific examples.
+
+```sh
+python -m llm_evaluation --cases cases.json --rules rules.json
+```
+
+- `cases.json` is an array of cases or an object with a `cases` array. Each case has an `id`, an `alert`, and an `expected` object with `severity`, `evidence_ids`, and `requirement_id`. [Alert format](src/llm_evaluation/schemas/alert.v1.schema.json)
+- `rules.json` is an array of rules with a unique `id`, `check`, `field`, `title`, and `text`. Set `dataset` to scope a rule to a single dataset. Rules without `dataset` can be reused across inputs. `source` is optional.
+- Use `--dataset` to filter cases by dataset name or `--case` to run a single case by ID. `--output` also writes the JSON results to a file you choose.

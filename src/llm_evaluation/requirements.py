@@ -46,8 +46,10 @@ def _words(value: str) -> set[str]:
     return set(re.findall(r"[^\W_]+", value.casefold()))
 
 
-def search_requirements(catalog: list[dict], dataset: str, query: str, limit: int = 2) -> list[dict]:
-    """Rank matching rules and prefer the dataset-specific rule when scores tie."""
+def search_requirements(
+    catalog: list[dict], dataset: str, query: str, limit: int = 2, *, check: str | None = None, field: str | None = None,
+) -> list[dict]:
+    """Prefer an exact check and field, then rank other matches by keywords."""
     if not 1 <= limit <= 5:
         raise ValueError("limit must be between 1 and 5.")
 
@@ -61,7 +63,8 @@ def search_requirements(catalog: list[dict], dataset: str, query: str, limit: in
         searchable = _words(f"{item['title']} {item['text']}")
         # A match on the check or field counts more than a match in the description.
         score = 3 * len(query_words & topic) + len(query_words & searchable)
-        if score:
-            matches.append((score, rule_dataset == dataset, item))
-    matches.sort(key=lambda match: (-match[0], not match[1], match[2]["id"]))
-    return [{**item, "score": score} for score, _, item in matches[:limit]]
+        exact_match = item["check"] == check and item["field"] == field
+        if score or exact_match:
+            matches.append((exact_match, score, rule_dataset == dataset, item))
+    matches.sort(key=lambda match: (not match[0], -match[1], not match[2], match[3]["id"]))
+    return [{**item, "score": score} for _, score, _, item in matches[:limit]]

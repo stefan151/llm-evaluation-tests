@@ -14,9 +14,19 @@ def triage_alert(
     client, *, model: str, alert: dict, context: dict, api: str = "chat",
     prompt_name: str = "candidate",
 ) -> str:
-    prompt = grounded_prompt(context, prompt_name)
+    full_table = "columns" in alert and alert.get("scope") == "complete"
+    prompt = grounded_prompt(context, prompt_name, full_table=full_table)
     assess = {"chat": assess_chat_alert, "responses": assess_alert}[api]
+    if "columns" in alert:
+        # A local model can take longer to process a full table than a short alert.
+        client = client.with_options(timeout=300.0)
     return assess(client, model=model, prompt=prompt, alert=alert)
+
+
+def _encode_alert(alert: dict) -> str:
+    # Table alerts repeat many cells, so compact JSON leaves more room for the reply.
+    separators = (",", ":") if "columns" in alert else None
+    return json.dumps(alert, ensure_ascii=False, separators=separators)
 
 
 def assess_alert(client, *, model: str, prompt: str, alert: dict) -> str:
@@ -24,7 +34,7 @@ def assess_alert(client, *, model: str, prompt: str, alert: dict) -> str:
     response = client.responses.create(
         model=model,
         instructions=prompt,
-        input=json.dumps(alert, ensure_ascii=False),
+        input=_encode_alert(alert),
         store=False,
     )
     if response.status != "completed":
@@ -34,14 +44,16 @@ def assess_alert(client, *, model: str, prompt: str, alert: dict) -> str:
 
 def assess_chat_alert(client, *, model: str, prompt: str, alert: dict) -> str:
     """Send the same inputs to an OpenAI-compatible Chat Completions server."""
+    # Allow more room for the cited row IDs when the alert contains more evidence.
+    reply_token_limit = max(256, 192 + 6 * len(alert.get("rows", ())))
     completion = client.chat.completions.create(
         model=model,
         messages=[
             {"role": "system", "content": prompt},
-            {"role": "user", "content": json.dumps(alert, ensure_ascii=False)},
+            {"role": "user", "content": _encode_alert(alert)},
         ],
         temperature=0,
-        max_tokens=256,
+        max_tokens=reply_token_limit,
     )
     if not completion.choices:
         raise RuntimeError("Chat Completions API returned no choices")

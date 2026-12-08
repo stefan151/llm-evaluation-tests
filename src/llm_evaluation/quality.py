@@ -1,10 +1,13 @@
 """Run data-quality layers on tabular rows."""
 
+import logging
 import re
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 from math import isfinite
 from statistics import quantiles
+
+LOGGER = logging.getLogger(__name__)
 
 Cell = str | int | float | bool | None
 Row = tuple[Cell, ...]
@@ -89,6 +92,10 @@ def profile(columns: list[str], rows: list[Row]) -> dict:
         if numbers:
             column["min"] = _json_number(min(numbers))
             column["max"] = _json_number(max(numbers))
+        LOGGER.debug(
+            "Profile for %r: type=%s, missing=%d, distinct=%d, min=%r, max=%r",
+            name, kind, column["missing_count"], column["distinct_count"], column.get("min"), column.get("max"),
+        )
         profiles[name] = column
     return {"columns": profiles}
 
@@ -104,10 +111,15 @@ def duplicates(columns: list[str], rows: list[Row]) -> dict:
         key = tuple((type(value), value) for value in row)
         groups[key].append(row_number)
     repeated = [positions for positions in groups.values() if len(positions) > 1]
+    duplicate_count = sum(len(positions) - 1 for positions in repeated)
+    LOGGER.debug("Compared rows on %r (duplicate groups=%d, extra copies=%d)", columns, len(repeated), duplicate_count)
+    if LOGGER.isEnabledFor(logging.DEBUG):
+        for positions in repeated[:3]:
+            LOGGER.debug("Duplicate match at rows %r (%d rows in this group)", positions[:8], len(positions))
     return {
         "columns": columns,
         "group_count": len(repeated),
-        "duplicate_row_count": sum(len(positions) - 1 for positions in repeated),
+        "duplicate_row_count": duplicate_count,
         "groups": repeated,
     }
 
@@ -118,6 +130,7 @@ def outliers(columns: list[str], rows: list[Row]) -> dict:
     for index, name in enumerate(columns):
         observations = _numeric_observations(rows, index)
         if len(observations) < 2:
+            LOGGER.debug("Skipped outliers for %r: need a numeric column with at least two values", name)
             continue
         first, _, third = quantiles([value for _, value in observations], method="inclusive")
         # Use the spread of the middle half of the values to set the cutoffs.
@@ -128,6 +141,10 @@ def outliers(columns: list[str], rows: list[Row]) -> dict:
             for row_number, value in observations
             if value < lower or value > upper
         ]
+        LOGGER.debug(
+            "Outliers for %r: Q1=%s, Q3=%s, lower=%s, upper=%s, flagged=%d/%d",
+            name, first, third, lower, upper, len(flagged), len(observations),
+        )
         findings[name] = {
             "lower_bound": _json_number(lower),
             "upper_bound": _json_number(upper),

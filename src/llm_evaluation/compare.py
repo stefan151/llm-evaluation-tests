@@ -2,8 +2,13 @@
 
 import argparse
 import json
+import logging
 from dataclasses import dataclass
 from pathlib import Path
+
+from llm_evaluation.debug import debug_logging
+
+LOGGER = logging.getLogger("llm_evaluation.compare")
 
 
 @dataclass(frozen=True)
@@ -18,6 +23,8 @@ class Report:
 def read_report(path: Path) -> Report:
     """Read a completed run and keep the pass or fail result for each case."""
     data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, dict) and "model_evaluation" in data:
+        data = data["model_evaluation"]
     fields = ("model", "api", "prompt", "dataset")
     if not isinstance(data, dict) or not all(isinstance(data.get(field), str) and data[field] for field in fields):
         raise ValueError(f"{path} is missing live eval metadata")
@@ -35,6 +42,10 @@ def read_report(path: Path) -> Report:
         if not isinstance(record.get("raw_reply"), str) or not isinstance(record.get("failures"), list):
             raise ValueError(f"{path} has no completed model reply for {case_id!r}")
         cases[case_id] = not record["failures"]
+    LOGGER.debug(
+        "Read %d results from %r: prompt=%r, model=%r, API=%r, input hash=%s",
+        len(cases), path.name, data["prompt"], data["model"], data["api"], data["dataset"],
+    )
     return Report(data["model"], data["api"], data["prompt"], data["dataset"], cases)
 
 
@@ -47,6 +58,12 @@ def summarize(baseline: Report, candidate: Report) -> str:
     if baseline.dataset != candidate.dataset or baseline.cases.keys() != candidate.cases.keys():
         raise ValueError("Both runs must use the same dataset and selected cases")
 
+    if LOGGER.isEnabledFor(logging.DEBUG):
+        for case_id, passed in baseline.cases.items():
+            LOGGER.debug(
+                "Case %r: baseline=%s, candidate=%s",
+                case_id, "PASS" if passed else "FAIL", "PASS" if candidate.cases[case_id] else "FAIL",
+            )
     baseline_passes = {case_id for case_id, passed in baseline.cases.items() if passed}
     candidate_passes = {case_id for case_id, passed in candidate.cases.items() if passed}
     fixed = ", ".join(sorted(candidate_passes - baseline_passes)) or "none"
@@ -63,13 +80,15 @@ def summarize(baseline: Report, candidate: Report) -> str:
     ])
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path, help="Baseline JSON report")
     parser.add_argument("candidate", type=Path, help="Candidate JSON report")
-    args = parser.parse_args()
+    parser.add_argument("--debug", action="store_true", help="Show report metadata and per-case comparisons on stderr")
+    args = parser.parse_args(argv)
     try:
-        comparison = summarize(read_report(args.baseline), read_report(args.candidate))
+        with debug_logging(args.debug):
+            comparison = summarize(read_report(args.baseline), read_report(args.candidate))
     except (ValueError, OSError) as error:
         parser.error(str(error))
     print(comparison)

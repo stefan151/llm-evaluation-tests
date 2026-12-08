@@ -32,6 +32,10 @@ def load_cases(path: Path, dataset: str | None = None) -> tuple[list[dict], str]
         cases = [case for case in cases if case["alert"].get("dataset") == dataset]
         if not cases:
             raise ValueError(f"No cases for {dataset!r}.")
-    # Sorting keys gives the same hash if someone only changes the order of fields in the file.
+    return cases, hash_cases(cases)
+
+
+def hash_cases(cases: list[dict]) -> str:
+    """Fingerprint the cases independently of their JSON field order."""
     case_text = json.dumps(cases, sort_keys=True)
-    return cases, sha256(case_text.encode("utf-8")).hexdigest()
+    return sha256(case_text.encode("utf-8")).hexdigest()

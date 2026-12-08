@@ -1,5 +1,26 @@
-{
-  "profile": "Infer each column's type and report missing counts, distinct counts, sample values, and numeric ranges.",
-  "duplicates": "Find exact duplicate rows, or compare only the columns selected with --columns.",
-  "outliers": "Flag numeric values below Q1 minus 1.5 times the interquartile range or above Q3 plus that amount."
-}
+[
+  {
+    "id": "profile-missing-values",
+    "check": "profile",
+    "field": "table",
+    "title": "Check rows for missing values",
+    "description": "Profile the columns and evaluate missing-value detection.",
+    "text": "Scan the cells in every row for the JSON value null. Flag a row once if at least one of its cells is null. Blank cells and absent fields in the source have already been converted to null. Zero, false, and strings such as \"null\" are populated values. Report the IDs of all flagged rows."
+  },
+  {
+    "id": "duplicates-exact-rows",
+    "check": "duplicates",
+    "field": "table",
+    "title": "Find duplicate rows",
+    "description": "Find exact duplicate rows across the selected columns.",
+    "text": "Use the ordered list of cells after the record ID as the group key. Group across the whole table, including rows far apart. A match requires the same value and type in every selected column. Preserve spaces and case in strings. Null matches null. Keep integers, decimal numbers, booleans, and strings distinct. Cite every member of each group with at least two rows, including its first occurrence.\nExample using unrelated rows: [\"a\",\"blue\",7], [\"b\",\"red\",7], [\"c\",\"blue\",7] form a matching group with IDs a and c."
+  },
+  {
+    "id": "outliers-iqr",
+    "check": "outliers",
+    "field": "table",
+    "title": "Find numeric outliers using the interquartile range",
+    "description": "Calculate numeric outlier bounds and flag rows outside them.",
+    "text": "1. Check each column independently. Ignore nulls. Eligible columns have at least two populated cells and every populated cell is numeric. Accept decimal and scientific notation in numbers and trimmed strings. Treat booleans, non-finite values, and strings with extra leading zeros in the integer part (such as \"007\") as nonnumeric.\n2. Sort all n numeric values for that column, including repeats. You can tally repeated values and use their cumulative counts to find positions. For Q1 use zero-based position 0.25*(n-1), and for Q3 use 0.75*(n-1). At a fractional position, use linear interpolation between the adjacent sorted values. For example, position 1.25 is the value at index 1 plus one quarter of the difference to the value at index 2.\n3. Compute IQR = Q3 - Q1, lower = Q1 - 1.5*IQR, and upper = Q3 + 1.5*IQR. Compare every original row's value to the bounds for its own column. Flag strictly below lower or strictly above upper. Values equal to a bound stay unflagged.\n4. Verify each cited ID against its original cell value and cite each affected row once. When citing an outlier, mention its column, value, and the bound it crossed in the reason. If no columns qualify, use insufficient_evidence.\nWorked example for a separate column: [0, 2, 3, 4, 5, 13] gives Q1 = 2.25, Q3 = 4.75, IQR = 2.5, and bounds [-1.5, 8.5]. Only 13 is outside."
+  }
+]

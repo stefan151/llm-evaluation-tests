@@ -75,5 +75,7 @@ class GroundingTests(unittest.TestCase):
         assert context["requirement"]["id"] == rule["id"]
         assert rule["id"] in prompt
         assert "test-item-01" not in prompt
+        assert "Each row begins with a record ID" in grounded_prompt(context, "baseline", full_table=True)
+        assert "Each row begins with a record ID" in grounded_prompt(context, "candidate", full_table=True)
         reply = {**case["expected"], "reason": "Two rows have null quantities."}
         assert validate_response(json.dumps(reply), case, schema=context["response_schema"]) == []

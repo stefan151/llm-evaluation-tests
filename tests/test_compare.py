@@ -1,10 +1,12 @@
+import io
 import json
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from llm_evaluation.compare import Report, read_report, summarize
+from llm_evaluation.compare import Report, main, read_report, summarize
 
 
 class CompareTests(unittest.TestCase):
@@ -62,3 +64,24 @@ class CompareTests(unittest.TestCase):
         path.write_text(json.dumps(report), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "no completed model reply"):
             read_report(path)
+
+    def test_debug_reports_each_case_comparison_on_stderr(self):
+        baseline_path = self.tmp_path / "baseline.json"
+        candidate_path = self.tmp_path / "candidate.json"
+        report = {"model": "test-model", "api": "chat", "dataset": "abc"}
+        case = {"id": "example", "raw_reply": "text"}
+        baseline_path.write_text(json.dumps({
+            **report, "prompt": "baseline", "cases": [{**case, "failures": ["format"]}],
+        }), encoding="utf-8")
+        candidate_path.write_text(json.dumps({
+            **report, "prompt": "candidate", "cases": [{**case, "failures": []}],
+        }), encoding="utf-8")
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            main([str(baseline_path), str(candidate_path), "--debug"])
+
+        self.assertIn("Fixed: example", stdout.getvalue())
+        self.assertNotIn("DEBUG", stdout.getvalue())
+        self.assertIn("Case 'example': baseline=FAIL, candidate=PASS", stderr.getvalue())

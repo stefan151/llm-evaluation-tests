@@ -24,9 +24,11 @@ def create_server(catalog: list[dict]) -> MCPServer:
     )
 
     @server.tool(annotations=read_only)
-    def search_requirements(dataset: str, query: str, limit: int = 2) -> dict[str, Any]:
+    def search_requirements(
+        dataset: str, query: str, limit: int = 2, check: str | None = None, field: str | None = None,
+    ) -> dict[str, Any]:
         """Find supplied quality rules by dataset and keywords."""
-        return {"requirements": search_catalog(catalog, dataset, query, limit)}
+        return {"requirements": search_catalog(catalog, dataset, query, limit, check=check, field=field)}
 
     @server.resource(ALERT_CONTRACT, mime_type="application/json")
     def alert_contract() -> str:
