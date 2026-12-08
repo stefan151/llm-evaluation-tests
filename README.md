@@ -10,7 +10,7 @@ From the repository, install the project in a Python 3.10 or newer virtual envir
 python -m pip install -e .
 ```
 
-Set `AI_MODEL`, `AI_API_KEY`, and `AI_BASE_URL` in the terminal that will run the evaluation. They identify the model, its credentials, and your running OpenAI-compatible endpoint. The CLI uses Chat Completions by default. Use `--api responses` if your endpoint supports the Responses API.
+Run your model service independently, then set `AI_MODEL`, `AI_API_KEY`, and `AI_BASE_URL` in the evaluation terminal so the CLI can connect to it. The CLI uses Chat Completions by default. Use `--api responses` if your endpoint supports the Responses API.
 
 Try it with a CSV you already have, or use the public Iris dataset.
 

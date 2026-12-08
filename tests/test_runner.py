@@ -24,7 +24,7 @@ class RunnerTests(unittest.TestCase):
             "response_schema": read_contract(TRIAGE_CONTRACT),
         }
         raw = json.dumps({**case["expected"], "reason": "Two quantities are missing."})
-        settings = ModelSettings("http://localhost:1234/v1", "test-model", "local-only")
+        settings = ModelSettings("https://example.invalid/v1", "test-model", "test-key")
         rules_path = Path("supplied-rules.json")
 
         with (
@@ -49,7 +49,7 @@ class RunnerTests(unittest.TestCase):
     def test_cli_evaluates_a_new_dataset_using_files_supplied_at_runtime(self):
         case, rule = inventory_example("new-stock-feed")
         reply = json.dumps({**case["expected"], "reason": "Two quantities are missing."})
-        settings = ModelSettings("http://localhost:1234/v1", "test-model", "local-only")
+        settings = ModelSettings("https://example.invalid/v1", "test-model", "test-key")
         stdout = io.StringIO()
 
         with TemporaryDirectory() as directory, TemporaryFile(mode="w+", encoding="utf-8") as stderr:

@@ -37,10 +37,10 @@ class ProviderTests(unittest.TestCase):
         client.chat.completions.create.return_value = SimpleNamespace(choices=[choice])
         alert = {"check": "duplicate", "field": "order_ref", "rows": []}
 
-        assert assess_chat_alert(client, model="local-model", prompt="Triage.", alert=alert) == raw
+        assert assess_chat_alert(client, model="example-model", prompt="Triage.", alert=alert) == raw
 
         client.chat.completions.create.assert_called_once_with(
-            model="local-model",
+            model="example-model",
             messages=[
                 {"role": "system", "content": "Triage."},
                 {"role": "user", "content": json.dumps(alert)},
@@ -55,4 +55,4 @@ class ProviderTests(unittest.TestCase):
         client.chat.completions.create.return_value = SimpleNamespace(choices=[choice])
 
         with self.assertRaisesRegex(RuntimeError, "ended with 'length'"):
-            assess_chat_alert(client, model="local-model", prompt="Triage.", alert={})
+            assess_chat_alert(client, model="example-model", prompt="Triage.", alert={})

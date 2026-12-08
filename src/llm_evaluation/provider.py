@@ -18,7 +18,7 @@ def triage_alert(
     prompt = grounded_prompt(context, prompt_name, full_table=full_table)
     assess = {"chat": assess_chat_alert, "responses": assess_alert}[api]
     if "columns" in alert:
-        # A local model can take longer to process a full table than a short alert.
+        # Full-table evaluations may need more time to return a reply.
         client = client.with_options(timeout=300.0)
     return assess(client, model=model, prompt=prompt, alert=alert)
 
