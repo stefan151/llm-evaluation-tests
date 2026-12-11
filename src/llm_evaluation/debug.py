@@ -13,7 +13,8 @@ def debug_logging(enabled: bool, log_path: Path | None = None):
         yield
         return
 
-    handlers = []
+    handlers: list[logging.Handler] = []
+    handler: logging.Handler
     if log_path is not None:
         handler = logging.FileHandler(log_path, encoding="utf-8", errors="backslashreplace")
         formatter = logging.Formatter("%(asctime)s.%(msecs)03dZ %(levelname)s %(name)s: %(message)s", "%Y-%m-%dT%H:%M:%S")

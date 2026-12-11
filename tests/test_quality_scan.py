@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import httpx
+import pytest
 from openai import OpenAI
 
 from llm_evaluation.__main__ import main
@@ -18,6 +19,7 @@ from llm_evaluation.scan_alerts import build_scan_cases
 from llm_evaluation.settings import ModelSettings
 
 
+@pytest.mark.integration
 class QualityScanTests(unittest.TestCase):
     def setUp(self):
         reports = TemporaryDirectory()

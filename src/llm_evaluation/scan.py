@@ -44,7 +44,7 @@ def _read_csv(stream: TextIO, limit: int) -> tuple[list[str], list[Row]]:
     columns = next(reader, [])
     if not columns or any(not column.strip() for column in columns) or len(set(columns)) != len(columns):
         raise ValueError("CSV must have distinct, nonempty column names in the first row.")
-    rows = []
+    rows: list[Row] = []
     for row_number, row in enumerate(islice(reader, limit), start=1):
         if len(row) != len(columns):
             raise ValueError(f"CSV data row {row_number} has {len(row)} fields. Expected {len(columns)}.")

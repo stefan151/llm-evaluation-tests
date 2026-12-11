@@ -12,7 +12,6 @@ def compare_reply(expected: dict, response: dict | None) -> dict:
     response = response or {}
     expected_ids = expected["evidence_ids"]
     cited_ids = response.get("evidence_ids")
-    usable_ids = isinstance(cited_ids, list) and all(isinstance(row_id, str) for row_id in cited_ids)
     comparison = {
         "expected": {
             "severity": expected["severity"],
@@ -25,7 +24,7 @@ def compare_reply(expected: dict, response: dict | None) -> dict:
             "rows": None,
         },
     }
-    if usable_ids:
+    if isinstance(cited_ids, list) and all(isinstance(row_id, str) for row_id in cited_ids):
         cited_ids = list(dict.fromkeys(cited_ids))
         cited_set, expected_set = set(cited_ids), set(expected_ids)
         comparison["actual"]["rows"] = _row_preview(cited_ids)

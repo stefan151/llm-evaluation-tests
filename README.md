@@ -60,7 +60,7 @@ The CLI prints the location of a timestamped run folder under `reports/runs/`, r
 | `report.json` | The raw model replies and grading differences from a completed run, including runs with failed checks. |
 | `debug.log` | The execution trace, including dataset parsing, Python's counts and cutoffs, MCP lookups, model response times, and grading details. |
 
-Add `--debug` to mirror diagnostics in the terminal and include up to three sample rows from a scan. Use `--report-dir` to choose another folder for run files. Scan JSON goes to stdout, and the run path and diagnostics go to stderr.
+Add `--debug` to mirror diagnostics in the terminal and include up to three sample rows from a scan. Use `--report-dir` to choose another folder for run files. Git ignores the `reports/` directory, generated run folders, and `.log` files. Scan JSON goes to stdout, and the run path and diagnostics go to stderr.
 
 A run exits with `0` when all checks pass, `1` when a model reply fails grading, or `2` for a handled run error such as a missing file or unreachable endpoint.
 
@@ -82,4 +82,4 @@ python -m llm_evaluation --cases cases.json --rules rules.json
 
 - `cases.json` is an array of cases or an object with a `cases` array. Each case has an `id`, an `alert`, and an `expected` object with `severity`, `evidence_ids`, and `requirement_id`. [Alert format](src/llm_evaluation/schemas/alert.v1.schema.json)
 - `rules.json` is an array of rules with a unique `id`, `check`, `field`, `title`, and `text`. Set `dataset` to scope a rule to a single dataset. Rules without `dataset` can be reused across inputs. `source` is optional.
-- Use `--dataset` to filter cases by dataset name or `--case` to run a single case by ID. `--output` also writes the JSON results to a file you choose.
+- Use `--dataset` to filter cases by dataset name or `--case` to run a single case by ID. Use `--output` to write an extra copy of the JSON results. Save that copy under `reports/` so Git ignores it.

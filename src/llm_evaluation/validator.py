@@ -36,8 +36,8 @@ def review_response(raw: str, case: dict, *, schema: dict) -> tuple[dict | None,
 
     errors = list(Draft202012Validator(schema).iter_errors(response))
     if errors:
-        for error in errors:
-            LOGGER.debug("Reply format error for case %r: %.240s", case.get("id"), error.message)
+        for issue in errors:
+            LOGGER.debug("Reply format error for case %r: %.240s", case.get("id"), issue.message)
         return response if isinstance(response, dict) else None, [f"format: {error.message}" for error in errors]
 
     expected = case["expected"]

@@ -75,7 +75,8 @@ def profile(columns: list[str], rows: list[Row]) -> dict:
         if not values:
             kind = "empty"
         elif numbers:
-            kind = "integer" if all(number.as_tuple().exponent >= 0 for number in numbers) else "number"
+            exponents = [number.as_tuple().exponent for number in numbers]
+            kind = "integer" if all(isinstance(exponent, int) and exponent >= 0 for exponent in exponents) else "number"
         elif all(isinstance(value, bool) or str(value).strip().lower() in {"true", "false"} for value in values):
             kind = "boolean"
         elif all(isinstance(value, str) for value in values):
