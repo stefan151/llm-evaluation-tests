@@ -17,6 +17,14 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict:
     return result
 
 
+def _reject_constant(token: str) -> None:
+    raise ValueError(f"{token} is not valid JSON")
+
+
+def parse_json(raw: str):
+    return json.loads(raw, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+
+
 def validate_response(raw: str, case: dict, *, schema: dict) -> list[str]:
     """Check the reply's format, then grade its severity and citations.
 
@@ -29,7 +37,7 @@ def validate_response(raw: str, case: dict, *, schema: dict) -> list[str]:
 def review_response(raw: str, case: dict, *, schema: dict) -> tuple[dict | None, list[str]]:
     """Keep readable reply fields available for diagnostics if the schema check fails."""
     try:
-        response = json.loads(raw, object_pairs_hook=_unique_object)
+        response = parse_json(raw)
     except ValueError as error:
         LOGGER.debug("Could not parse the reply for case %r as JSON: %s", case.get("id"), error)
         return None, [f"format: {error}"]

@@ -65,6 +65,7 @@ class QualityScanTests(unittest.TestCase):
 
         columns = layers["profile"]["columns"]
         self.assertEqual(report["rows_scanned"], 2)
+        self.assertFalse(report["input"]["truncated"])
         self.assertEqual(columns["sku"]["type"], "string")
         self.assertEqual(columns["quantity"]["missing_count"], 1)
         self.assertEqual(columns["quantity"]["max"], 2.5)
@@ -251,6 +252,7 @@ class QualityScanTests(unittest.TestCase):
 
         report = json.loads(stdout.getvalue())
         self.assertEqual(report["rows_scanned"], 2)
+        self.assertTrue(report["input"]["truncated"])
         self.assertEqual(evaluate.call_args.args[1:3], (["amount"], [(1,), (2,)]))
         self.assertEqual(evaluate.call_args.args[3]["profile"]["columns"]["amount"]["max"], 2)
 

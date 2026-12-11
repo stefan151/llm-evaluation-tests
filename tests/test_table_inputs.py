@@ -14,7 +14,7 @@ def test_csv_rejects_ambiguous_columns_and_ragged_rows(source):
 
 def test_json_fills_missing_keys_and_rejects_nested_cells():
     assert _read_json(io.StringIO('[{"a":1},{"b":false}]'), 5) == (
-        ["a", "b"], [(1, None), (None, False)],
+        ["a", "b"], [(1, None), (None, False)], False,
     )
     with pytest.raises(ValueError, match="scalar"):
         _read_json(io.StringIO('[{"a":[1]}]'), 5)

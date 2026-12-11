@@ -45,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--case", help="Run one alert by ID")
     parser.add_argument("--api", choices=("chat", "responses"), default="chat")
     parser.add_argument("--prompt", choices=("baseline", "candidate"), default="candidate")
+    parser.add_argument("--repeat", type=int, default=1, help="Run the same cases again to measure consistency")
     parser.add_argument("--report-dir", type=Path, default=DEFAULT_REPORT_DIR, help="Save run files under this folder (default: %(default)s)")
     parser.add_argument("--output", type=Path, help="Also save the JSON report to this path")
     parser.add_argument("--debug", action="store_true", help="Show rule lookup, parsing, and grading on stderr")
@@ -61,7 +62,9 @@ def main(argv: list[str] | None = None) -> int:
                 if not cases:
                     raise ValueError(f"No case with ID {args.case!r}.")
             settings = load_model_settings()
-            report, diagnostics = run_evals(cases, case_hash, settings, args.api, args.prompt, rules_path=args.rules)
+            report, diagnostics = run_evals(
+                cases, case_hash, settings, args.api, args.prompt, rules_path=args.rules, repeat=args.repeat,
+            )
             passed = sum(not case["failures"] for case in report["cases"])
             report_json = json.dumps(report, indent=2, ensure_ascii=False)
             write_report(run_dir / "report.json", report_json)

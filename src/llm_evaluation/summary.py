@@ -81,8 +81,18 @@ def summarize_run(report: dict, diagnostics: dict[str, dict], findings: dict | N
     lines = [f"Evaluation summary  |  {passed} of {len(cases)} checks passed"]
     if "rows_scanned" in report:
         lines.append(f"Dataset {report['dataset']!r}  |  {report['rows_scanned']} rows scanned")
+        if report.get("input", {}).get("truncated"):
+            lines.append("Input was truncated at the shared row limit. The grade covers that prefix.")
     if "model" in evaluation:
         lines.append(f"Model {evaluation['model']!r}  |  {evaluation['api']} API  |  {evaluation['prompt']} prompt")
+    if evaluation.get("status", "complete") != "complete":
+        lines.append(f"Evaluation status {evaluation['status']}. Check the case errors below or in report.json.")
+    if "consistency" in evaluation:
+        result = evaluation["consistency"]
+        lines.append(
+            f"First trial shown below. Across {result['trials']} trials, {result['stable_cases']} of "
+            f"{result['comparable_cases']} comparable cases returned the same grade fields."
+        )
     lines.extend(metric_summary(evaluation.get("metrics", {})))
 
     for case in cases:
@@ -99,13 +109,14 @@ def summarize_run(report: dict, diagnostics: dict[str, dict], findings: dict | N
                     lines.append(f"  {name.replace('_', ' ').capitalize()}  {value}")
         if not failures:
             continue
+        if case.get("status", "completed") != "completed":
+            lines.extend(f"  {error}" for error in failures)
+            continue
         comparison = details["comparison"]
         expected, actual = comparison["expected"], comparison["actual"]
         for error in failures:
             if error.startswith("format: "):
                 lines.append(f"  Reply format error — {error.removeprefix('format: ')[:240]}")
-            if error.startswith("retrieval: "):
-                lines.append(f"  Rule lookup failed — {error.removeprefix('retrieval: ')}")
         lines.extend([
             f"  Python expected severity {expected['severity']!r}, rule {expected['requirement_id']!r}"
             f", affected rows {_rows(expected['rows'])}.",

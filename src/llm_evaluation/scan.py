@@ -38,7 +38,7 @@ def _cell(value: object, row_number: int, column: str) -> Cell:
     raise ValueError(f"Row {row_number}, column {column!r}, must contain a scalar value or null.")
 
 
-def _read_csv(stream: TextIO, limit: int) -> tuple[list[str], list[Row]]:
+def _read_csv(stream: TextIO, limit: int) -> tuple[list[str], list[Row], bool]:
     """Read the header and rows, keeping nonblank CSV cells as text."""
     reader = csv.reader(stream, strict=True)
     columns = next(reader, [])
@@ -49,15 +49,21 @@ def _read_csv(stream: TextIO, limit: int) -> tuple[list[str], list[Row]]:
         if len(row) != len(columns):
             raise ValueError(f"CSV data row {row_number} has {len(row)} fields. Expected {len(columns)}.")
         rows.append(tuple(value if value.strip() else None for value in row))
-    return columns, rows
+    try:
+        truncated = len(rows) == limit and next(reader, None) is not None
+    except csv.Error:
+        # A malformed row after the prefix still means the input was truncated.
+        truncated = True
+    return columns, rows, truncated
 
 
-def _read_json(stream: TextIO, limit: int) -> tuple[list[str], list[Row]]:
+def _read_json(stream: TextIO, limit: int) -> tuple[list[str], list[Row], bool]:
     """Turn JSON records into rows with the same column order."""
     document = json.load(stream)
     records = document.get("rows") if isinstance(document, dict) else document
     if not isinstance(records, list):
         raise ValueError('JSON must contain an array of objects or a {"rows": [...]} object.')
+    truncated = len(records) > limit
     records = records[:limit]
     if any(not isinstance(record, dict) for record in records):
         raise ValueError('JSON must contain an array of objects or a {"rows": [...]} object.')
@@ -67,29 +73,30 @@ def _read_json(stream: TextIO, limit: int) -> tuple[list[str], list[Row]]:
         tuple(_cell(record.get(column), row_number, column) for column in columns)
         for row_number, record in enumerate(records, start=1)
     ]
-    return columns, rows
+    return columns, rows, truncated
 
 
 READERS = {"csv": _read_csv, "json": _read_json}
 
 
-def _read_sqlite(path: Path, table: str, limit: int) -> tuple[list[str], list[Row]]:
+def _read_sqlite(path: Path, table: str, limit: int) -> tuple[list[str], list[Row], bool]:
     """Read one table or view through a read-only SQLite connection."""
     # Quote the whole name so spaces and embedded quotes work in table names.
     identifier = '"' + table.replace('"', '""') + '"'
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
-        result = connection.execute(f"SELECT * FROM {identifier} LIMIT ?", (limit,))
+        result = connection.execute(f"SELECT * FROM {identifier} LIMIT ?", (limit + 1,))
         columns = [column[0] for column in result.description]
         rows = [
             tuple(_cell(value, row_number, column) for column, value in zip(columns, row))
-            for row_number, row in enumerate(result, start=1)
+            for row_number, row in enumerate(islice(result, limit), start=1)
         ]
-    return columns, rows
+        truncated = result.fetchone() is not None
+    return columns, rows, truncated
 
 
 def _read_table(
     source: str, file_format: str | None, table: str | None, limit: int
-) -> tuple[str, list[str], list[Row]]:
+) -> tuple[str, list[str], list[Row], bool]:
     """Return the dataset name, column names, and rows from any supported source."""
     if "://" in source:
         url = urlsplit(source)
@@ -122,7 +129,7 @@ def _read_table(
         return path.name, *_read_stream(stream, path, file_format, limit)
 
 
-def _read_stream(stream: TextIO, path: Path, file_format: str | None, limit: int) -> tuple[list[str], list[Row]]:
+def _read_stream(stream: TextIO, path: Path, file_format: str | None, limit: int) -> tuple[list[str], list[Row], bool]:
     format_name = file_format or path.suffix.lower().lstrip(".")
     if format_name not in READERS:
         raise ValueError("Use --format csv or --format json for an unnamed format, or --table for SQLite.")
@@ -132,11 +139,13 @@ def _read_stream(stream: TextIO, path: Path, file_format: str | None, limit: int
 
 def _evaluate_dataset(
     dataset: str, columns: list[str], rows: list[Row], findings: dict, api: str, prompt: str, rules: dict, rules_path: Path,
+    *, batch_rows: int | None = None, repeat: int = 1,
 ) -> tuple[dict, dict[str, dict]]:
-    cases = build_scan_cases(dataset, columns, rows, findings, rules)
+    cases = build_scan_cases(dataset, columns, rows, findings, rules, batch_rows=batch_rows)
     settings = load_model_settings()
-    LOGGER.debug("Evaluating %d checks with the same %d rows per check", len(cases), len(rows))
-    evaluation, diagnostics = run_evals(cases, hash_cases(cases), settings, api, prompt, rules_path=rules_path)
+    LOGGER.debug("Evaluating %d cases from a table of %d rows", len(cases), len(rows))
+    evaluation, diagnostics = run_evals(cases, hash_cases(cases), settings, api, prompt, rules_path=rules_path,
+                                        repeat=repeat)
     evaluation["passed"] = sum(not case["failures"] for case in evaluation["cases"])
     return evaluation, diagnostics
 
@@ -163,6 +172,8 @@ def main(argv: list[str]) -> int:
     )
     parser.add_argument("--api", choices=("chat", "responses"), default="chat")
     parser.add_argument("--prompt", choices=("baseline", "candidate"), default="candidate")
+    parser.add_argument("--batch-rows", type=int, help="Split only the missing-value check into batches of this size")
+    parser.add_argument("--repeat", type=int, default=1, help="Run the same cases again to measure consistency")
     parser.add_argument("--report-dir", type=Path, default=DEFAULT_REPORT_DIR, help="Save run files under this folder (default: %(default)s)")
     parser.add_argument("--debug", action="store_true", help="Show parsing, rule lookup, and grading on stderr")
     args = parser.parse_args(argv)
@@ -171,11 +182,13 @@ def main(argv: list[str]) -> int:
         with report_run("scan", args.report_dir, args.debug) as run_dir:
             if not 1 <= args.max_rows <= MAX_DATASET_ROWS:
                 raise ValueError(f"--max-rows must be between 1 and {MAX_DATASET_ROWS:,}.")
+            if args.batch_rows is not None and args.batch_rows < 1:
+                raise ValueError("--batch-rows must be positive.")
             LOGGER.info("Row limit=%d, API=%s, prompt=%s", args.max_rows, args.api, args.prompt)
-            dataset, columns, rows = _read_table(args.dataset, args.format, args.table, args.max_rows)
+            dataset, columns, rows, truncated = _read_table(args.dataset, args.format, args.table, args.max_rows)
             LOGGER.debug("Parsed %d rows and %d columns from %r", len(rows), len(columns), dataset)
-            if len(rows) == args.max_rows:
-                LOGGER.debug("Reached the shared limit of %d rows", args.max_rows)
+            if truncated:
+                LOGGER.info("Both sides will use the first %d rows of a larger input", args.max_rows)
             if args.columns:
                 unknown_columns = set(args.columns) - set(columns)
                 if unknown_columns:
@@ -194,10 +207,15 @@ def main(argv: list[str]) -> int:
             LOGGER.debug("Running layers %s on columns %r", ", ".join(layers), columns)
             findings = {name: LAYERS[name](columns, rows) for name in layers}
             with as_file(catalog) as rules_path:
-                evaluation, diagnostics = _evaluate_dataset(dataset, columns, rows, findings, args.api, args.prompt, rules, rules_path)
+                evaluation, diagnostics = _evaluate_dataset(
+                    dataset, columns, rows, findings, args.api, args.prompt, rules, rules_path,
+                    batch_rows=args.batch_rows, repeat=args.repeat,
+                )
             report = {
                 "dataset": dataset,
                 "rows_scanned": len(rows),
+                "input": {"row_limit": args.max_rows, "truncated": truncated,
+                          "profile_batch_rows": args.batch_rows, "columns": columns},
                 "model_evaluation": evaluation,
             }
             report_json = json.dumps(report, indent=2, allow_nan=False)

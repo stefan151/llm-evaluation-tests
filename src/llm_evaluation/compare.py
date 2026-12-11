@@ -39,7 +39,8 @@ def read_report(path: Path) -> Report:
         case_id = record["id"]
         if case_id in cases:
             raise ValueError(f"{path} contains repeated results for {case_id!r}")
-        if not isinstance(record.get("raw_reply"), str) or not isinstance(record.get("failures"), list):
+        if (record.get("status", "completed") != "completed" or not isinstance(record.get("raw_reply"), str)
+                or not isinstance(record.get("failures"), list)):
             raise ValueError(f"{path} has no completed model reply for {case_id!r}")
         cases[case_id] = not record["failures"]
     LOGGER.debug(

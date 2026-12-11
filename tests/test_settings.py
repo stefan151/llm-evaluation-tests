@@ -8,6 +8,8 @@ def clear_model_environment(monkeypatch):
     for name in SETTING_NAMES:
         monkeypatch.delenv(name, raising=False)
         monkeypatch.delenv(name.replace("AI_", "OPENAI_", 1), raising=False)
+    for name in ("AI_CONTEXT_TOKENS", "AI_MAX_OUTPUT_TOKENS", "AI_INPUT_USD_PER_MILLION", "AI_OUTPUT_USD_PER_MILLION"):
+        monkeypatch.delenv(name, raising=False)
 
 
 def test_model_settings_need_a_model_and_key():
@@ -37,4 +39,16 @@ def test_invalid_explicit_token_prices(monkeypatch, value):
     monkeypatch.setenv("AI_API_KEY", "example-key")
     monkeypatch.setenv("AI_INPUT_USD_PER_MILLION", value)
     with pytest.raises(ValueError, match="AI_INPUT_USD_PER_MILLION"):
+        load_model_settings()
+
+
+def test_token_limits_are_explicit_and_positive(monkeypatch):
+    monkeypatch.setenv("AI_MODEL", "example-model")
+    monkeypatch.setenv("AI_API_KEY", "example-key")
+    monkeypatch.setenv("AI_CONTEXT_TOKENS", "4096")
+    monkeypatch.setenv("AI_MAX_OUTPUT_TOKENS", "128")
+    settings = load_model_settings()
+    assert (settings.context_tokens, settings.max_output_tokens) == (4096, 128)
+    monkeypatch.setenv("AI_MAX_OUTPUT_TOKENS", "0")
+    with pytest.raises(ValueError, match="positive integer"):
         load_model_settings()

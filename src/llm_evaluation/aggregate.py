@@ -5,13 +5,14 @@ import json
 from pathlib import Path
 
 from llm_evaluation.metrics import aggregate_metrics
+from llm_evaluation.runner import all_results
 
 
 def read_metrics(path: Path) -> list[dict]:
     document = json.loads(path.read_text(encoding="utf-8"))
     report = document.get("model_evaluation", document) if isinstance(document, dict) else {}
     try:
-        records = [case["metrics"] for case in report["cases"]]
+        records = [case["metrics"] for case in all_results(report)]
     except (KeyError, TypeError) as error:
         raise ValueError(f"{path.name} has no per-case metrics.") from error
     return records
