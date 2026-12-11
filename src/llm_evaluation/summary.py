@@ -1,5 +1,7 @@
 """Explain the result of each check alongside the Python reference answer."""
 
+from llm_evaluation.metrics import metric_summary
+
 ROW_PREVIEW = 10
 
 
@@ -81,6 +83,7 @@ def summarize_run(report: dict, diagnostics: dict[str, dict], findings: dict | N
         lines.append(f"Dataset {report['dataset']!r}  |  {report['rows_scanned']} rows scanned")
     if "model" in evaluation:
         lines.append(f"Model {evaluation['model']!r}  |  {evaluation['api']} API  |  {evaluation['prompt']} prompt")
+    lines.extend(metric_summary(evaluation.get("metrics", {})))
 
     for case in cases:
         failures = case["failures"]
@@ -95,6 +98,8 @@ def summarize_run(report: dict, diagnostics: dict[str, dict], findings: dict | N
         for error in failures:
             if error.startswith("format: "):
                 lines.append(f"  Reply format error — {error.removeprefix('format: ')[:240]}")
+            if error.startswith("retrieval: "):
+                lines.append(f"  Rule lookup failed — {error.removeprefix('retrieval: ')}")
         lines.extend([
             f"  Python expected severity {expected['severity']!r}, rule {expected['requirement_id']!r}"
             f", affected rows {_rows(expected['rows'])}.",

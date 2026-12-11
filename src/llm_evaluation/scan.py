@@ -21,7 +21,7 @@ from openai import APIConnectionError, APITimeoutError, OpenAIError
 from llm_evaluation.cases import hash_cases
 from llm_evaluation.quality import LAYERS, Cell, Row
 from llm_evaluation.reporting import DEFAULT_REPORT_DIR, report_run, write_report
-from llm_evaluation.runner import run_evals
+from llm_evaluation.runner import evaluation_exit_code, run_evals
 from llm_evaluation.scan_alerts import build_scan_cases
 from llm_evaluation.settings import load_model_settings
 from llm_evaluation.summary import summarize_run
@@ -214,4 +214,4 @@ def main(argv: list[str]) -> int:
         parser.error(str(error))
 
     print(report_json)
-    return int(evaluation["passed"] != len(evaluation["cases"]))
+    return evaluation_exit_code(evaluation)

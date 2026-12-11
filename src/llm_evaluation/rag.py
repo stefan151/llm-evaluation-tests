@@ -22,10 +22,12 @@ def _search_arguments(alert: dict) -> dict:
     }
 
 
-def _context(alert_id: str, hits: list[dict], schemas: dict) -> dict:
-    if not hits:
-        raise ValueError(f"No matching requirement for {alert_id}.")
-    return {"requirement": hits[0], "alert_schema": schemas[ALERT_CONTRACT], "response_schema": schemas[TRIAGE_CONTRACT]}
+def _context(hits: list[dict], schemas: dict) -> dict:
+    return {
+        "requirement": hits[0] if hits else None,
+        "alert_schema": schemas[ALERT_CONTRACT],
+        "response_schema": schemas[TRIAGE_CONTRACT],
+    }
 
 
 async def retrieve_grounding(alerts: dict[str, dict], rules_path: Path) -> dict[str, dict]:
@@ -34,6 +36,7 @@ async def retrieve_grounding(alerts: dict[str, dict], rules_path: Path) -> dict[
     The result is keyed by alert ID so the runner can look up the context it needs.
     """
     from mcp import Client, StdioServerParameters, stdio_client
+    from mcp.types import TextResourceContents
 
     server = StdioServerParameters(
         command=sys.executable,
@@ -45,8 +48,10 @@ async def retrieve_grounding(alerts: dict[str, dict], rules_path: Path) -> dict[
     async with Client(transport, read_timeout_seconds=20.0) as client:
         schemas = {}
         for uri in (ALERT_CONTRACT, TRIAGE_CONTRACT):
-            result = await client.read_resource(uri)
-            schema = json.loads(result.contents[0].text)
+            resource = await client.read_resource(uri)
+            if not resource.contents or not isinstance(resource.contents[0], TextResourceContents):
+                raise ValueError(f"MCP did not return JSON text for {uri}.")
+            schema = json.loads(resource.contents[0].text)
             if schema.get("$id") != uri:
                 raise ValueError(f"MCP returned a different contract for {uri}.")
             Draft202012Validator.check_schema(schema)
@@ -64,7 +69,7 @@ async def retrieve_grounding(alerts: dict[str, dict], rules_path: Path) -> dict[
                 if result.is_error:
                     raise ValueError(f"MCP requirement search failed for {alert_id}.")
                 hits = (result.structured_content or {}).get("requirements", [])
-                contexts[alert_id] = _context(alert_id, hits, schemas)
+                contexts[alert_id] = _context(hits, schemas)
         except (ValueError, ValidationError) as error:
             # Let the transport close before reporting errors in caller-supplied inputs.
             input_error = error

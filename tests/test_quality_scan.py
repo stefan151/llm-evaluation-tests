@@ -183,6 +183,7 @@ class QualityScanTests(unittest.TestCase):
             reply = {"severity": severity, "requirement_id": rule_id, "evidence_ids": ids, "reason": "Evidence agrees."}
             return httpx.Response(200, json={
                 "id": "test-response", "model": "test-model", "object": "chat.completion", "created": 0,
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
                 "choices": [{"index": 0, "finish_reason": "stop", "message": {
                     "role": "assistant", "content": json.dumps(reply),
                 }}],
@@ -215,6 +216,9 @@ class QualityScanTests(unittest.TestCase):
         report = json.loads(stdout.getvalue())
         evaluation = report["model_evaluation"]
         self.assertEqual(evaluation["passed"], 3)
+        self.assertEqual(evaluation["metrics"]["tokens"], {
+            "measured_cases": 3, "input_tokens": 30, "output_tokens": 15,
+        })
         self.assertEqual(len(requests), 3)
         self.assertEqual([case["failures"] for case in evaluation["cases"]], [[], [], []])
         expected_rows = [[str(position), name, amount or None] for position, (name, amount) in enumerate(source_rows, 1)]

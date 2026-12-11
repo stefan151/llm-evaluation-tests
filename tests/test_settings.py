@@ -29,3 +29,12 @@ def test_direct_settings_take_precedence_as_a_group(monkeypatch):
     monkeypatch.setenv("AI_MODEL", "example-model")
     with pytest.raises(ValueError, match="Set AI_API_KEY"):
         load_model_settings()
+
+
+@pytest.mark.parametrize("value", ["NaN", "-1", "unknown"])
+def test_invalid_explicit_token_prices(monkeypatch, value):
+    monkeypatch.setenv("AI_MODEL", "example-model")
+    monkeypatch.setenv("AI_API_KEY", "example-key")
+    monkeypatch.setenv("AI_INPUT_USD_PER_MILLION", value)
+    with pytest.raises(ValueError, match="AI_INPUT_USD_PER_MILLION"):
+        load_model_settings()

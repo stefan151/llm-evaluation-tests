@@ -12,7 +12,7 @@ def open_model_client(settings: ModelSettings):
 
 def triage_alert(
     client, *, model: str, alert: dict, context: dict, api: str = "chat",
-    prompt_name: str = "candidate",
+    prompt_name: str = "candidate", usage: dict[str, int] | None = None,
 ) -> str:
     full_table = "columns" in alert and alert.get("scope") == "complete"
     prompt = grounded_prompt(context, prompt_name, full_table=full_table)
@@ -20,7 +20,17 @@ def triage_alert(
     if "columns" in alert:
         # Full-table evaluations may need more time to return a reply.
         client = client.with_options(timeout=300.0)
-    return assess(client, model=model, prompt=prompt, alert=alert)
+    return assess(client, model=model, prompt=prompt, alert=alert, usage=usage)
+
+
+def token_usage(reply, *, chat: bool) -> dict[str, int]:
+    """Use the provider's counts when it reports both sides of the request."""
+    usage = getattr(reply, "usage", None)
+    input_tokens = getattr(usage, "prompt_tokens" if chat else "input_tokens", None)
+    output_tokens = getattr(usage, "completion_tokens" if chat else "output_tokens", None)
+    if isinstance(input_tokens, int) and isinstance(output_tokens, int):
+        return {"input_tokens": input_tokens, "output_tokens": output_tokens}
+    return {}
 
 
 def _encode_alert(alert: dict) -> str:
@@ -29,7 +39,7 @@ def _encode_alert(alert: dict) -> str:
     return json.dumps(alert, ensure_ascii=False, separators=separators)
 
 
-def assess_alert(client, *, model: str, prompt: str, alert: dict) -> str:
+def assess_alert(client, *, model: str, prompt: str, alert: dict, usage: dict[str, int] | None = None) -> str:
     """Send the alert itself and return the unparsed model output."""
     response = client.responses.create(
         model=model,
@@ -37,12 +47,14 @@ def assess_alert(client, *, model: str, prompt: str, alert: dict) -> str:
         input=_encode_alert(alert),
         store=False,
     )
+    if usage is not None:
+        usage.update(token_usage(response, chat=False))
     if response.status != "completed":
         raise RuntimeError(f"Responses API returned status {response.status!r}")
     return response.output_text
 
 
-def assess_chat_alert(client, *, model: str, prompt: str, alert: dict) -> str:
+def assess_chat_alert(client, *, model: str, prompt: str, alert: dict, usage: dict[str, int] | None = None) -> str:
     """Send the same inputs to an OpenAI-compatible Chat Completions server."""
     # Allow more room for the cited row IDs when the alert contains more evidence.
     reply_token_limit = max(256, 192 + 6 * len(alert.get("rows", ())))
@@ -55,6 +67,8 @@ def assess_chat_alert(client, *, model: str, prompt: str, alert: dict) -> str:
         temperature=0,
         max_tokens=reply_token_limit,
     )
+    if usage is not None:
+        usage.update(token_usage(completion, chat=True))
     if not completion.choices:
         raise RuntimeError("Chat Completions API returned no choices")
     choice = completion.choices[0]

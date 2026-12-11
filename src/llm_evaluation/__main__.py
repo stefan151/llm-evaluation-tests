@@ -12,7 +12,7 @@ from openai import OpenAIError
 from llm_evaluation.cases import load_cases
 from llm_evaluation.reporting import DEFAULT_REPORT_DIR, report_run, write_report
 from llm_evaluation.requirements import load_requirements
-from llm_evaluation.runner import run_evals
+from llm_evaluation.runner import evaluation_exit_code, run_evals
 from llm_evaluation.settings import load_model_settings
 from llm_evaluation.summary import summarize_run
 
@@ -26,6 +26,10 @@ def main(argv: list[str] | None = None) -> int:
         from llm_evaluation.scan import main as scan_main
 
         return scan_main(argv[1:])
+    if argv[:1] == ["aggregate"]:
+        from llm_evaluation.aggregate import main as aggregate_main
+
+        return aggregate_main(argv[1:])
 
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -72,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(f"PASS {case['id']}")
     print(f"{passed}/{len(cases)} passed.")
-    return int(passed != len(cases))
+    return evaluation_exit_code(report)
 
 
 if __name__ == "__main__":

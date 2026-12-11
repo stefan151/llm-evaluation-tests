@@ -15,6 +15,20 @@ from llm_evaluation.settings import ModelSettings
 
 
 class RunnerTests(unittest.TestCase):
+    def test_wrong_rule_is_counted_without_sending_the_case_to_the_model(self):
+        case, _ = inventory_example()
+        context = {"requirement": {"id": "different-rule"}}
+        settings = ModelSettings("https://example.invalid/v1", "test-model", "test-key")
+        with (
+            patch("llm_evaluation.runner.retrieve_grounding", return_value={case["id"]: context}),
+            patch("llm_evaluation.runner.open_model_client"),
+            patch("llm_evaluation.runner.triage_alert") as model,
+        ):
+            report, _ = run_evals([case], "test-hash", settings, rules_path=Path("unused.json"))
+        model.assert_not_called()
+        self.assertEqual(report["metrics"]["requirement_retrieval_accuracy"]["rate"], 0)
+        self.assertEqual(report["metrics"]["evaluated_cases"], 0)
+
     def test_runner_keeps_the_answer_key_and_writes_a_comparable_result(self):
         case, rule = inventory_example()
         case_id = case["id"]
