@@ -30,10 +30,14 @@ def main(argv: list[str] | None = None) -> int:
         from llm_evaluation.aggregate import main as aggregate_main
 
         return aggregate_main(argv[1:])
+    if argv[:1] == ["agent"]:
+        from llm_evaluation.agent import main as agent_main
+
+        return agent_main(argv[1:])
 
     parser = argparse.ArgumentParser(
         description=__doc__,
-        epilog="For data-quality layers on a table, run python -m llm_evaluation scan --help.",
+        epilog="See scan --help for table checks, agent --help for tool tasks, or aggregate --help for run metrics.",
     )
     parser.add_argument("--cases", type=Path, required=True, help="Read labeled alerts from JSON")
     parser.add_argument("--rules", type=Path, required=True, help="Read the rule catalog from JSON")

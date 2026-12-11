@@ -3,7 +3,7 @@
 import argparse
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
@@ -17,7 +17,7 @@ from llm_evaluation.requirements import (
 )
 
 
-def create_server(catalog: list[dict]) -> MCPServer:
+def create_server(catalog: list[dict], *, agent_inventory: bool = False) -> MCPServer:
     server = MCPServer("Data Quality Knowledge", version="1.0.0", log_level="WARNING")
     read_only = ToolAnnotations(
         read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
@@ -40,18 +40,27 @@ def create_server(catalog: list[dict]) -> MCPServer:
         """JSON Schema for a triage reply that cites its requirement."""
         return json.dumps(read_contract(TRIAGE_CONTRACT))
 
+    if agent_inventory:
+        from llm_evaluation.agent_data import inventory_payload
+
+        @server.tool(annotations=read_only)
+        def read_inventory(dataset: str, source: Literal["primary", "backup"]) -> dict[str, Any]:
+            """Read a synthetic inventory from the selected source."""
+            return inventory_payload(dataset, source)
+
     return server
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rules", type=Path, required=True, help="Read the runtime rule catalog from JSON")
+    parser.add_argument("--agent-inventory", action="store_true", help="Expose the synthetic inventory tool")
     args = parser.parse_args()
     try:
         catalog = load_requirements(args.rules)
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    create_server(catalog).run(transport="stdio")
+    create_server(catalog, agent_inventory=args.agent_inventory).run(transport="stdio")
 
 
 if __name__ == "__main__":

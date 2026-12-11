@@ -91,6 +91,12 @@ def summarize_run(report: dict, diagnostics: dict[str, dict], findings: dict | N
         details = diagnostics[check]
         status = "FAIL" if failures else "PASS"
         lines.extend(["", f"{status}  {check}  |  model took {details['model_seconds']:.2f}s"])
+        if "agent_checks" in case:
+            calls = ", ".join(call["tool"] for call in case["tool_calls"]) or "none"
+            lines.append(f"  Tool calls in order  {calls}")
+            for name, value in case["agent_checks"].items():
+                if value is not None:
+                    lines.append(f"  {name.replace('_', ' ').capitalize()}  {value}")
         if not failures:
             continue
         comparison = details["comparison"]
