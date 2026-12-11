@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "llm-evaluation-tests"
 version = "0.1.0"
-description = "Test how an LLM triages data-quality alerts"
+description = "Evaluate data-quality answers and MCP tool use"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

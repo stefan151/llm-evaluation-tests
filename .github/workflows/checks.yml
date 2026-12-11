@@ -25,6 +25,7 @@ jobs:
       - run: python -m mypy
       - run: python -m llm_evaluation --help
       - run: python -m pytest --cov --cov-report=term-missing --cov-report=xml:reports/coverage.xml
+      - run: python examples/reproduce_reports.py
       - name: Add coverage to the job summary
         run: python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
