@@ -222,7 +222,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--report-dir", type=Path, default=DEFAULT_REPORT_DIR)
     parser.add_argument("--debug", action="store_true")
     args = parser.parse_args(argv)
-    catalog = files("llm_evaluation").joinpath("data", "quality_layers.json")
+    catalog = files("llm_evaluation").joinpath("data").joinpath("quality_layers.json")
     try:
         with report_run("agent", args.report_dir, args.debug) as run_dir, as_file(catalog) as rules_path:
             scenarios = [args.scenario] if args.scenario else list(SCENARIOS)

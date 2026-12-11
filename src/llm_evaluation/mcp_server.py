@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from llm_evaluation.requirements import (
@@ -46,7 +47,10 @@ def create_server(catalog: list[dict], *, agent_inventory: bool = False) -> MCPS
         @server.tool(annotations=read_only)
         def read_inventory(dataset: str, source: Literal["primary", "backup"]) -> dict[str, Any]:
             """Read a synthetic inventory from the selected source."""
-            return inventory_payload(dataset, source)
+            try:
+                return inventory_payload(dataset, source)
+            except ValueError as error:
+                raise ToolError(str(error)) from error
 
     return server
 

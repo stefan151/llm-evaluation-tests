@@ -152,7 +152,7 @@ def _evaluate_dataset(
 
 def main(argv: list[str]) -> int:
     """Compare the model's answers with Python's checks on the same dataset."""
-    catalog = files(__package__).joinpath("data", "quality_layers.json")
+    catalog = files(__package__).joinpath("data").joinpath("quality_layers.json")
     rules = {rule["check"]: rule for rule in json.loads(catalog.read_text(encoding="utf-8"))}
     parser = argparse.ArgumentParser(
         prog="python -m llm_evaluation scan",

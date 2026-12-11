@@ -48,7 +48,7 @@ def run_with_replies(scenario, replies, *, max_calls=6):
     client = OpenAI(base_url=settings.base_url, api_key=settings.api_key, http_client=http)
     with (
         patch("llm_evaluation.agent.open_model_client", return_value=client),
-        as_file(files("llm_evaluation").joinpath("data", "quality_layers.json")) as rules,
+        as_file(files("llm_evaluation").joinpath("data").joinpath("quality_layers.json")) as rules,
     ):
         report, _ = asyncio.run(run_agent(settings, rules, [scenario], max_calls))
     return report["cases"][0], requests
