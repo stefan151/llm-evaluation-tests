@@ -40,7 +40,6 @@ check_untyped_defs = true
 [tool.coverage.run]
 source = ["llm_evaluation"]
 branch = true
-patch = ["subprocess"]
 
 [tool.coverage.report]
 precision = 1
