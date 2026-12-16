@@ -44,7 +44,7 @@ def _read_csv(stream: TextIO, limit: int) -> tuple[list[str], list[Row]]:
     columns = next(reader, [])
     if not columns or any(not column.strip() for column in columns) or len(set(columns)) != len(columns):
         raise ValueError("CSV must have distinct, nonempty column names in the first row.")
-    rows = []
+    rows: list[Row] = []
     for row_number, row in enumerate(islice(reader, limit), start=1):
         if len(row) != len(columns):
             raise ValueError(f"CSV data row {row_number} has {len(row)} fields. Expected {len(columns)}.")
@@ -81,7 +81,7 @@ def _read_sqlite(path: Path, table: str, limit: int) -> tuple[list[str], list[Ro
         result = connection.execute(f"SELECT * FROM {identifier} LIMIT ?", (limit,))
         columns = [column[0] for column in result.description]
         rows = [
-            tuple(_cell(value, row_number, column) for column, value in zip(columns, row))
+            tuple(_cell(value, row_number, column) for column, value in zip(columns, row, strict=True))
             for row_number, row in enumerate(result, start=1)
         ]
     return columns, rows
@@ -143,7 +143,7 @@ def _evaluate_dataset(
 
 def main(argv: list[str]) -> int:
     """Compare the model's answers with Python's checks on the same dataset."""
-    catalog = files(__package__).joinpath("data", "quality_layers.json")
+    catalog = files("llm_evaluation") / "data" / "quality_layers.json"
     rules = {rule["check"]: rule for rule in json.loads(catalog.read_text(encoding="utf-8"))}
     parser = argparse.ArgumentParser(
         prog="python -m llm_evaluation scan",
@@ -187,7 +187,7 @@ def main(argv: list[str]) -> int:
                 rows = [tuple(row[index] for index in indexes) for row in rows]
             if args.debug:
                 for row_number, row in enumerate(rows[:3], start=1):
-                    LOGGER.debug("Parsed row %d (up to 8 columns): %.400r", row_number, dict(zip(columns[:8], row)))
+                    LOGGER.debug("Parsed row %d (up to 8 columns): %.400r", row_number, dict(zip(columns[:8], row[:8], strict=True)))
             layers = [args.layer] if args.layer else LAYERS
             if not columns or not rows:
                 raise ValueError("The dataset needs at least one column and one data row for model evaluation.")

@@ -15,7 +15,7 @@ class ModelSettings:
 
 def load_model_settings() -> ModelSettings:
     """Select the endpoint and credentials together from a single source."""
-    values = {name: os.environ[name] for name in SETTING_NAMES if name in os.environ}
+    values: dict[str, str | None] = {name: os.environ[name] for name in SETTING_NAMES if name in os.environ}
     if not values:
         values = {name: os.getenv(name.replace("AI_", "OPENAI_", 1)) for name in SETTING_NAMES}
 

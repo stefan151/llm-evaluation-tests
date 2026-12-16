@@ -30,9 +30,9 @@ def review_response(raw: str, case: dict, *, schema: dict) -> tuple[dict | None,
     """Keep readable reply fields available for diagnostics if the schema check fails."""
     try:
         response = json.loads(raw, object_pairs_hook=_unique_object)
-    except ValueError as error:
-        LOGGER.debug("Could not parse the reply for case %r as JSON: %s", case.get("id"), error)
-        return None, [f"format: {error}"]
+    except ValueError as parse_error:
+        LOGGER.debug("Could not parse the reply for case %r as JSON: %s", case.get("id"), parse_error)
+        return None, [f"format: {parse_error}"]
 
     errors = list(Draft202012Validator(schema).iter_errors(response))
     if errors:
