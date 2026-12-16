@@ -15,6 +15,19 @@ from llm_evaluation.settings import ModelSettings
 
 
 class RunnerTests(unittest.TestCase):
+    def test_wrong_rule_stops_the_run_before_opening_the_model_client(self):
+        case, _ = inventory_example()
+        contexts = {case["id"]: {"requirement": {"id": "UNRELATED-RULE"}}}
+        settings = ModelSettings("https://example.invalid/v1", "test-model", "")
+        with (
+            patch("llm_evaluation.runner.retrieve_grounding", return_value=contexts),
+            patch("llm_evaluation.runner.open_model_client") as client,
+            self.assertRaisesRegex(ValueError, "got 'UNRELATED-RULE'"),
+        ):
+            run_evals([case], "test-hash", settings, rules_path=Path("rules.json"))
+
+        client.assert_not_called()
+
     def test_runner_keeps_the_answer_key_and_writes_a_comparable_result(self):
         case, rule = inventory_example()
         case_id = case["id"]

@@ -1,13 +1,22 @@
 import json
-from types import SimpleNamespace
-from unittest.mock import Mock
-
 import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from llm_evaluation.provider import assess_alert, assess_chat_alert
+from llm_evaluation.settings import load_model_settings
 
 
 class ProviderTests(unittest.TestCase):
+    def test_custom_endpoint_cannot_inherit_a_key_from_a_different_provider(self):
+        environment = {
+            "AI_BASE_URL": "https://example.invalid/v1",
+            "AI_MODEL": "test-model",
+            "OPENAI_API_KEY": "unrelated-value",
+        }
+        with patch.dict("os.environ", environment, clear=True), self.assertRaisesRegex(ValueError, "AI_API_KEY"):
+            load_model_settings()
+
     def test_sends_only_the_alert_and_returns_raw_model_text(self):
         client = Mock()
         raw = "Plain text that the grader will reject."
