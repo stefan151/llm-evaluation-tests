@@ -3,7 +3,7 @@
 import argparse
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
@@ -25,7 +25,11 @@ def create_server(catalog: list[dict]) -> MCPServer:
 
     @server.tool(annotations=read_only)
     def search_requirements(
-        dataset: str, query: str, limit: int = 2, check: str | None = None, field: str | None = None,
+        dataset: str,
+        query: str,
+        limit: Literal[1, 2, 3, 4, 5] = 2,
+        check: str | None = None,
+        field: str | None = None,
     ) -> dict[str, Any]:
         """Find supplied quality rules by dataset and keywords."""
         return {"requirements": search_catalog(catalog, dataset, query, limit, check=check, field=field)}

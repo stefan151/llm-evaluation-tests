@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 import mcp
 
 from eval_examples import inventory_example
+from llm_evaluation.mcp_server import create_server
 from llm_evaluation.rag import grounded_prompt, retrieve_grounding
 from llm_evaluation.requirements import ALERT_CONTRACT, TRIAGE_CONTRACT, read_contract, search_requirements
 from llm_evaluation.validator import validate_response
@@ -34,6 +35,23 @@ class GroundingTests(unittest.TestCase):
         assert validate_response(json.dumps(reply), case, schema=read_contract(TRIAGE_CONTRACT)) == [
             "requirement citation: expected 'ITEM-COUNT-REQUIRED', got 'BRANCH-QUANTITY'"
         ]
+
+    def test_mcp_search_recovers_after_invalid_limits_in_the_same_session(self):
+        case, rule = inventory_example()
+        query = {"dataset": case["alert"]["dataset"], "query": "missing quantity"}
+
+        async def exercise_search():
+            async with mcp.Client(create_server([rule])) as client:
+                for limit in (0, 6):
+                    result = await client.call_tool("search_requirements", {**query, "limit": limit})
+                    self.assertTrue(result.is_error)
+
+                retry = await client.call_tool("search_requirements", {**query, "limit": 1})
+                self.assertFalse(retry.is_error)
+                hits = retry.structured_content["requirements"]
+                self.assertEqual([hit["id"] for hit in hits], [rule["id"]])
+
+        asyncio.run(exercise_search())
 
     def test_mcp_exposes_requirements_and_contracts(self):
         case, rule = inventory_example()
