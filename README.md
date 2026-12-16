@@ -1,46 +1,61 @@
-# LLM Evaluation Tests
+# Evaluating LLM answers to data quality questions
 
-Give this project a dataset and it checks how well a language model can find missing values, duplicate rows, and numeric outliers. Python calculates the reference answers from the data you supply. The model gets the same rows and a rule that explains what to look for, then Python grades the reply.
+[![Offline evaluation checks](https://github.com/stefan151/llm-evaluation-tests/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/stefan151/llm-evaluation-tests/actions/workflows/checks.yml?query=branch%3Amain)
 
-## Run your first evaluation
+A model flags two orders as duplicates. Its JSON is valid and the count is right. Did it cite the right two orders?
 
-From the repository, install the project in a Python 3.10 or newer virtual environment.
+This evaluator gives Python and the model the same table. Python computes the expected rows locally. The model receives the numbered records and a rule retrieved through MCP. The grader compares the reply with the rule ID, severity and exact set of affected rows.
 
-```sh
-python -m pip install -e .
-```
+**[35 offline tests passed](https://github.com/stefan151/llm-evaluation-tests/actions/runs/49801962103)** on Python 3.10 and 3.12 on 16 December 2026. Combined statement and branch coverage was **87.8%** for `llm_evaluation`. These numbers describe the evaluator. The tests use scripted model replies, so the run provides no estimate of live model accuracy.
 
-Run your model service independently, then set `AI_MODEL`, `AI_API_KEY`, and `AI_BASE_URL` in the evaluation terminal so the CLI can connect to it. The CLI uses Chat Completions by default. Use `--api responses` if your endpoint supports the Responses API.
+## Try the grader without an API key
 
-Try it with a CSV you already have, or use the public Iris dataset.
+Use a Python 3.10 or newer virtual environment. Run from the repository root.
 
 ```sh
-python -m llm_evaluation scan --dataset orders.csv
-python -m llm_evaluation scan --dataset "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/iris.csv"
+python -m pip install -e ".[test]"
+python -m unittest discover -s tests -p "test_validator.py" -v
+python -m unittest discover -s tests
 ```
 
-The same rules apply to both inputs. The scanner reads the columns from the table you give it, and the worked examples in the rule catalog illustrate the method with separate sample values. [Built-in quality rules](src/llm_evaluation/data/quality_layers.json)
+In the [duplicate fixture](tests/test_validator.py), the visible IDs are `a`, `b` and `c`. The expected pair is `a` and `b`. With the same correct rule and severity, the grader makes these distinctions.
 
-## What happens during a scan
+| Cited IDs | Result | Reason |
+| --- | --- | --- |
+| `["b", "a"]` | Pass | Citation order is irrelevant. |
+| `["a", "c"]` | Fail | The count is right, but the second row is wrong. |
+| `["a", "invented"]` | Fail | The reply cites an unknown row and misses `b`. |
+| `["a", "b", "b"]` | Fail | The JSON schema requires unique citations. |
 
-1. **Python reads the table and builds the answer key.** It calculates which rows each rule should flag. Python and the model use the same rows and columns, with a shared limit of 10,000 rows. Row IDs start at `1` for the first data row.
-2. **The runner looks up the rule through MCP.** Each evaluation starts a local Model Context Protocol (MCP) subprocess and closes it when the lookup finishes. The subprocess supplies the rule and the JSON contracts. Adding the retrieved rule to the model prompt is the retrieval-augmented generation (RAG) step. [Input contract](src/llm_evaluation/schemas/alert.v1.schema.json) · [Reply contract](src/llm_evaluation/schemas/triage.v1.schema.json)
-3. **The model checks the table.** Each selected check gets one request with its rule, the column names, and all selected rows. Each row carries an ID so the model can cite it. The default `candidate` prompt explains the row layout and asks for a JSON reply with `requirement_id`, `severity`, `evidence_ids`, and `reason`. Python keeps its calculations and expected IDs in the local grader.
-4. **Python grades the reply.** It checks the JSON format, then compares the cited rule, severity, and exact set of row IDs with the answer key. The reports show why a reply received its grade.
+The [comparison tests](tests/test_compare.py) cover a less obvious failure. Two prompts can have the same pass rate while fixing one case and breaking another. The comparison reports those cases by ID.
 
-The complete table and the model's reply need to fit the endpoint's context window. Use `--max-rows` to lower the limit for both sides or `--columns` to focus on specific fields.
+## Architecture and test strategy
 
-## Choose a dataset and checks
+1. **Prepare the evidence.** [The scanner](src/llm_evaluation/scan.py) selects rows and columns. [Python checks](src/llm_evaluation/quality.py) produce the answer key. The first data row has ID `1`.
+2. **Retrieve a rule.** [The MCP client](src/llm_evaluation/rag.py) reads the [alert](src/llm_evaluation/schemas/alert.v1.schema.json) and [reply](src/llm_evaluation/schemas/triage.v1.schema.json) contracts from a local subprocess and searches the [rule catalog](src/llm_evaluation/data/quality_layers.json). The runner stops before a model call if the retrieved rule ID differs from the expected one.
+3. **Build the prompt.** The retrieval-augmented generation (RAG) step adds the rule to the prompt. [The runner](src/llm_evaluation/runner.py) sends each check separately and keeps the answer key local.
+4. **Grade and diagnose.** [The validator](src/llm_evaluation/validator.py) rejects duplicate JSON keys and schema violations, then checks severity, rule citation and evidence. It requires a nonblank reason and leaves the meaning of that explanation for human review.
 
-The scanner accepts local CSV and JSON files, URLs that return CSV or JSON, and local SQLite tables or views. JSON can be an array of record objects or an object with a `rows` array. Cells can contain strings, numbers, booleans, or null. Blank text, nulls, and absent JSON fields count as missing. For a remote database or paginated API, export the records or provide a query result in a single CSV or JSON response.
+[Integration tests](tests/test_quality_scan.py) exercise the CLI, a real MCP subprocess and a simulated model HTTP endpoint. [Tool tests](tests/test_rag.py) also send invalid limits to an in-process MCP server and retry in the same session. The test client chooses the calls. Testing whether an autonomous agent chooses the right tool is outside this suite.
 
-The scan runs all three checks by default. Use `--layer` to run one at a time.
+## Run a live scan
 
-| Check | What it looks for |
+Set `AI_MODEL`, `AI_API_KEY` and `AI_BASE_URL` in your shell for a compatible endpoint. Chat Completions is the default. Pass `--api responses` for a service that supports the Responses API. Live calls can incur charges and transmit the selected rows. Use public or synthetic data.
+
+```sh
+python -m llm_evaluation scan --dataset "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/iris.csv" --max-rows 20
+python -m llm_evaluation scan --help
+```
+
+The scanner accepts local CSV and JSON files, URLs returning either format, and read-only SQLite tables or views. JSON can be an array of records or an object with a `rows` array. Use `--format csv` or `--format json` when detection is ambiguous.
+
+| Layer | Expected evidence |
 | --- | --- |
-| `profile` | Grades whether the model finds rows with missing cells. Python also records column types, missing and distinct counts, and numeric ranges in the debug log. |
-| `duplicates` | Finds exact matches across all selected columns. Every row in a matching group counts, including its first occurrence. |
-| `outliers` | Checks each eligible numeric column separately. It flags values strictly below `Q1 - 1.5 × IQR` or above `Q3 + 1.5 × IQR`, where IQR is `Q3 - Q1`. |
+| `profile` | Rows with a blank, null or absent field. |
+| `duplicates` | Every row in an exact match across the selected columns, including the first occurrence. |
+| `outliers` | Rows outside the inclusive bounds `Q1 - 1.5 × IQR` and `Q3 + 1.5 × IQR` in any eligible numeric column. |
+
+The default scan runs all three checks. Each request must fit the model’s context window. Both sides use the first 10,000 rows at most. Narrowing the input can change duplicate groups and quartiles.
 
 ```sh
 python -m llm_evaluation scan --dataset orders.json --layer profile
@@ -48,38 +63,34 @@ python -m llm_evaluation scan --dataset orders.csv --layer outliers --columns am
 python -m llm_evaluation scan --dataset inventory.sqlite --table orders --layer duplicates --columns order_id
 ```
 
-Use `--format csv` or `--format json` when the input format cannot be inferred. SQLite connections open in read-only mode. For the full list of options, run `python -m llm_evaluation scan --help`.
+## Read a run and compare prompts
 
-## See why a check passed or failed
+Open `summary.txt` in the timestamped folder printed by the CLI. It shows expected and cited rows, missed evidence and extra IDs. Completed runs include `report.json` with raw replies. The log records parsing, retrieval and timing. The `--debug` flag also prints sample rows. Keep all three files under the ignored `reports/` directory.
 
-The CLI prints the location of a timestamped run folder under `reports/runs/`, relative to where you ran the command. Open `summary.txt` first.
+Exit code `0` means all checks passed, `1` means at least one reply failed grading and `2` indicates a handled execution error. A timeout or truncated response needs separate investigation from a wrong answer.
 
-| File | What you'll find |
-| --- | --- |
-| `summary.txt` | Pass/fail by check, reply format errors, what Python expected, and what the model returned. Failed checks show missing and unexpected row IDs, with Python's matching groups or outlier bounds where applicable. If the run stops early, this file shows the error. |
-| `report.json` | The raw model replies and grading differences from a completed run, including runs with failed checks. |
-| `debug.log` | The execution trace, including dataset parsing, Python's counts and cutoffs, MCP lookups, model response times, and grading details. |
-
-Add `--debug` to mirror diagnostics in the terminal and include up to three sample rows from a scan. Use `--report-dir` to choose another folder for run files. Scan JSON goes to stdout, and the run path and diagnostics go to stderr.
-
-A run exits with `0` when all checks pass, `1` when a model reply fails grading, or `2` for a handled run error such as a missing file or unreachable endpoint.
-
-## Compare the two prompts
-
-Run the same scan with `--prompt baseline` and `--prompt candidate`. Keep the model, API, dataset, selected checks, and row limit the same. Use the `report.json` in each run folder and pass the baseline path first to see which checks improved or regressed.
+Repeat the same scan with `--prompt baseline` and `--prompt candidate`. Keep the model, API, selected rows and rules constant. Pass the two completed reports in that order.
 
 ```sh
-python -m llm_evaluation.compare "path/to/baseline/report.json" "path/to/candidate/report.json"
+python -m llm_evaluation.compare path/to/baseline/report.json path/to/candidate/report.json
 ```
 
-## Evaluate your own labeled alerts
-
-Use labeled alerts when you already know the expected outcome and want to check how the model handles specific examples.
+For [labeled alerts](tests/eval_examples.py), supply a cases file and a rules file instead of a table.
 
 ```sh
-python -m llm_evaluation --cases cases.json --rules rules.json
+python -m llm_evaluation --cases cases.json --rules rules.json --output reports/candidate.json
 ```
 
-- `cases.json` is an array of cases or an object with a `cases` array. Each case has an `id`, an `alert`, and an `expected` object with `severity`, `evidence_ids`, and `requirement_id`. [Alert format](src/llm_evaluation/schemas/alert.v1.schema.json)
-- `rules.json` is an array of rules with a unique `id`, `check`, `field`, `title`, and `text`. Set `dataset` to scope a rule to a single dataset. Rules without `dataset` can be reused across inputs. `source` is optional.
-- Use `--dataset` to filter cases by dataset name or `--case` to run a single case by ID. `--output` also writes the JSON results to a file you choose.
+Each case needs `id`, `alert` and an `expected` object with `severity`, `evidence_ids` and `requirement_id`. Each rule needs `id`, `check`, `field`, `title` and `text`. Set `dataset` on a rule to restrict its scope. Use `--case` or `--dataset` to select cases.
+
+## Repeat the CI checks
+
+```sh
+python -m pip check
+python -m ruff check .
+python -m mypy
+python -m coverage run -m unittest discover -s tests
+python -m coverage report -m
+```
+
+[GitHub Actions](.github/workflows/checks.yml) publishes a coverage table in each job summary. Coverage measures the test process, including the in-process MCP server. Code executed only in a separate subprocess is outside that measurement.
