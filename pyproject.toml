@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "llm-evaluation-tests"
 version = "0.1.0"
-description = "Test how an LLM triages data-quality alerts"
+description = "Evaluate data-quality answers and MCP tool use"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -16,10 +16,12 @@ dependencies = [
 
 [project.optional-dependencies]
 test = [
-    "coverage>=7.10,<8",
-    "mypy>=1.15,<3",
-    "ruff>=0.11,<1",
     "httpx>=0.28,<1",
+    "pytest>=8.3,<10",
+    "pytest-cov>=6,<8",
+    "coverage>=7.10,<8",
+    "ruff>=0.11,<1",
+    "mypy>=1.15,<3",
     "types-jsonschema>=4.20,<5",
 ]
 
@@ -29,6 +31,28 @@ where = ["src"]
 [tool.setuptools.package-data]
 llm_evaluation = ["data/*.json", "schemas/*.json"]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers -m 'not live'"
+markers = [
+    "live: requires an explicitly configured model endpoint",
+    "integration: starts a local subprocess or exercises the CLI with a mocked model",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["llm_evaluation"]
+patch = ["subprocess"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 75
+precision = 1
+
+[tool.ruff]
+target-version = "py310"
+
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "B", "UP"]
 
@@ -36,10 +60,3 @@ select = ["E4", "E7", "E9", "F", "B", "UP"]
 files = ["src"]
 python_version = "3.10"
 check_untyped_defs = true
-
-[tool.coverage.run]
-source = ["llm_evaluation"]
-branch = true
-
-[tool.coverage.report]
-precision = 1

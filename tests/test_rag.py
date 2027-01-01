@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import mcp
+import pytest
 
 from eval_examples import inventory_example
 from llm_evaluation.mcp_server import create_server
@@ -14,6 +15,7 @@ from llm_evaluation.requirements import ALERT_CONTRACT, TRIAGE_CONTRACT, read_co
 from llm_evaluation.validator import validate_response
 
 
+@pytest.mark.integration
 class GroundingTests(unittest.TestCase):
     def test_retrieval_prioritizes_the_rule_for_the_selected_dataset(self):
         _, generic = inventory_example()

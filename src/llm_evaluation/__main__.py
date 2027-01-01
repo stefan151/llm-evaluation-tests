@@ -12,7 +12,7 @@ from openai import OpenAIError
 from llm_evaluation.cases import load_cases
 from llm_evaluation.reporting import DEFAULT_REPORT_DIR, report_run, write_report
 from llm_evaluation.requirements import load_requirements
-from llm_evaluation.runner import run_evals
+from llm_evaluation.runner import evaluation_exit_code, run_evals
 from llm_evaluation.settings import load_model_settings
 from llm_evaluation.summary import summarize_run
 
@@ -26,10 +26,18 @@ def main(argv: list[str] | None = None) -> int:
         from llm_evaluation.scan import main as scan_main
 
         return scan_main(argv[1:])
+    if argv[:1] == ["aggregate"]:
+        from llm_evaluation.aggregate import main as aggregate_main
+
+        return aggregate_main(argv[1:])
+    if argv[:1] == ["agent"]:
+        from llm_evaluation.agent import main as agent_main
+
+        return agent_main(argv[1:])
 
     parser = argparse.ArgumentParser(
         description=__doc__,
-        epilog="For data-quality layers on a table, run python -m llm_evaluation scan --help.",
+        epilog="See scan --help for table checks, agent --help for tool tasks, or aggregate --help for run metrics.",
     )
     parser.add_argument("--cases", type=Path, required=True, help="Read labeled alerts from JSON")
     parser.add_argument("--rules", type=Path, required=True, help="Read the rule catalog from JSON")
@@ -37,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--case", help="Run one alert by ID")
     parser.add_argument("--api", choices=("chat", "responses"), default="chat")
     parser.add_argument("--prompt", choices=("baseline", "candidate"), default="candidate")
+    parser.add_argument("--repeat", type=int, default=1, help="Run the same cases again to measure consistency")
     parser.add_argument("--report-dir", type=Path, default=DEFAULT_REPORT_DIR, help="Save run files under this folder (default: %(default)s)")
     parser.add_argument("--output", type=Path, help="Also save the JSON report to this path")
     parser.add_argument("--debug", action="store_true", help="Show rule lookup, parsing, and grading on stderr")
@@ -53,7 +62,9 @@ def main(argv: list[str] | None = None) -> int:
                 if not cases:
                     raise ValueError(f"No case with ID {args.case!r}.")
             settings = load_model_settings()
-            report, diagnostics = run_evals(cases, case_hash, settings, args.api, args.prompt, rules_path=args.rules)
+            report, diagnostics = run_evals(
+                cases, case_hash, settings, args.api, args.prompt, rules_path=args.rules, repeat=args.repeat,
+            )
             passed = sum(not case["failures"] for case in report["cases"])
             report_json = json.dumps(report, indent=2, ensure_ascii=False)
             write_report(run_dir / "report.json", report_json)
@@ -72,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(f"PASS {case['id']}")
     print(f"{passed}/{len(cases)} passed.")
-    return int(passed != len(cases))
+    return evaluation_exit_code(report)
 
 
 if __name__ == "__main__":

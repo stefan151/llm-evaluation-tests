@@ -15,18 +15,21 @@ from llm_evaluation.settings import ModelSettings
 
 
 class RunnerTests(unittest.TestCase):
-    def test_wrong_rule_stops_the_run_before_opening_the_model_client(self):
+    def test_wrong_rule_is_counted_without_sending_the_case_to_the_model(self):
         case, _ = inventory_example()
-        contexts = {case["id"]: {"requirement": {"id": "UNRELATED-RULE"}}}
-        settings = ModelSettings("https://example.invalid/v1", "test-model", "")
+        context = {"requirement": {"id": "different-rule"}}
+        settings = ModelSettings("https://example.invalid/v1", "test-model", "test-key")
         with (
-            patch("llm_evaluation.runner.retrieve_grounding", return_value=contexts),
+            patch("llm_evaluation.runner.retrieve_grounding", return_value={case["id"]: context}),
             patch("llm_evaluation.runner.open_model_client") as client,
-            self.assertRaisesRegex(ValueError, "got 'UNRELATED-RULE'"),
+            patch("llm_evaluation.runner.triage_alert") as model,
         ):
-            run_evals([case], "test-hash", settings, rules_path=Path("rules.json"))
-
+            report, _ = run_evals([case], "test-hash", settings, rules_path=Path("unused.json"))
         client.assert_not_called()
+        model.assert_not_called()
+        self.assertIn("got 'different-rule'", report["cases"][0]["failures"][0])
+        self.assertEqual(report["metrics"]["requirement_retrieval_accuracy"]["rate"], 0)
+        self.assertEqual(report["metrics"]["evaluated_cases"], 0)
 
     def test_runner_keeps_the_answer_key_and_writes_a_comparable_result(self):
         case, rule = inventory_example()

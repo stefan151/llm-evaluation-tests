@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import httpx
+import pytest
 from openai import OpenAI
 
 from llm_evaluation.__main__ import main
@@ -18,6 +19,7 @@ from llm_evaluation.scan_alerts import build_scan_cases
 from llm_evaluation.settings import ModelSettings
 
 
+@pytest.mark.integration
 class QualityScanTests(unittest.TestCase):
     def setUp(self):
         reports = TemporaryDirectory()
@@ -63,6 +65,7 @@ class QualityScanTests(unittest.TestCase):
 
         columns = layers["profile"]["columns"]
         self.assertEqual(report["rows_scanned"], 2)
+        self.assertFalse(report["input"]["truncated"])
         self.assertEqual(columns["sku"]["type"], "string")
         self.assertEqual(columns["quantity"]["missing_count"], 1)
         self.assertEqual(columns["quantity"]["max"], 2.5)
@@ -181,6 +184,7 @@ class QualityScanTests(unittest.TestCase):
             reply = {"severity": severity, "requirement_id": rule_id, "evidence_ids": ids, "reason": "Evidence agrees."}
             return httpx.Response(200, json={
                 "id": "test-response", "model": "test-model", "object": "chat.completion", "created": 0,
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
                 "choices": [{"index": 0, "finish_reason": "stop", "message": {
                     "role": "assistant", "content": json.dumps(reply),
                 }}],
@@ -213,6 +217,9 @@ class QualityScanTests(unittest.TestCase):
         report = json.loads(stdout.getvalue())
         evaluation = report["model_evaluation"]
         self.assertEqual(evaluation["passed"], 3)
+        self.assertEqual(evaluation["metrics"]["tokens"], {
+            "measured_cases": 3, "input_tokens": 30, "output_tokens": 15,
+        })
         self.assertEqual(len(requests), 3)
         self.assertEqual([case["failures"] for case in evaluation["cases"]], [[], [], []])
         expected_rows = [[str(position), name, amount or None] for position, (name, amount) in enumerate(source_rows, 1)]
@@ -245,6 +252,7 @@ class QualityScanTests(unittest.TestCase):
 
         report = json.loads(stdout.getvalue())
         self.assertEqual(report["rows_scanned"], 2)
+        self.assertTrue(report["input"]["truncated"])
         self.assertEqual(evaluate.call_args.args[1:3], (["amount"], [(1,), (2,)]))
         self.assertEqual(evaluate.call_args.args[3]["profile"]["columns"]["amount"]["max"], 2)
 

@@ -14,7 +14,7 @@ CONTRACT_FILES = {
 
 
 def _load(name: str):
-    package_file = files("llm_evaluation") / "schemas" / name
+    package_file = files("llm_evaluation").joinpath("schemas").joinpath(name)
     return json.loads(package_file.read_text(encoding="utf-8"))
 
 

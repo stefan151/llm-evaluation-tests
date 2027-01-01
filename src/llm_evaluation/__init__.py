@@ -1,1 +1,1 @@
-"""Evaluations for LLM data-quality alert triage."""
+"""Evaluate model answers and MCP tool use."""

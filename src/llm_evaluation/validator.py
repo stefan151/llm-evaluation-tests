@@ -17,6 +17,14 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict:
     return result
 
 
+def _reject_constant(token: str) -> None:
+    raise ValueError(f"{token} is not valid JSON")
+
+
+def parse_json(raw: str):
+    return json.loads(raw, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+
+
 def validate_response(raw: str, case: dict, *, schema: dict) -> list[str]:
     """Check the reply's format, then grade its severity and citations.
 
@@ -29,15 +37,15 @@ def validate_response(raw: str, case: dict, *, schema: dict) -> list[str]:
 def review_response(raw: str, case: dict, *, schema: dict) -> tuple[dict | None, list[str]]:
     """Keep readable reply fields available for diagnostics if the schema check fails."""
     try:
-        response = json.loads(raw, object_pairs_hook=_unique_object)
-    except ValueError as parse_error:
-        LOGGER.debug("Could not parse the reply for case %r as JSON: %s", case.get("id"), parse_error)
-        return None, [f"format: {parse_error}"]
+        response = parse_json(raw)
+    except ValueError as error:
+        LOGGER.debug("Could not parse the reply for case %r as JSON: %s", case.get("id"), error)
+        return None, [f"format: {error}"]
 
     errors = list(Draft202012Validator(schema).iter_errors(response))
     if errors:
-        for error in errors:
-            LOGGER.debug("Reply format error for case %r: %.240s", case.get("id"), error.message)
+        for issue in errors:
+            LOGGER.debug("Reply format error for case %r: %.240s", case.get("id"), issue.message)
         return response if isinstance(response, dict) else None, [f"format: {error.message}" for error in errors]
 
     expected = case["expected"]

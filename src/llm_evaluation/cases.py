@@ -37,5 +37,8 @@ def load_cases(path: Path, dataset: str | None = None) -> tuple[list[dict], str]
 
 def hash_cases(cases: list[dict]) -> str:
     """Fingerprint the cases independently of their JSON field order."""
-    case_text = json.dumps(cases, sort_keys=True)
-    return sha256(case_text.encode("utf-8")).hexdigest()
+    return fingerprint(cases)
+
+
+def fingerprint(value: object) -> str:
+    return sha256(json.dumps(value, sort_keys=True).encode("utf-8")).hexdigest()
