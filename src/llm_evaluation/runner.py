@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+from contextlib import nullcontext
 from hashlib import sha256
 from pathlib import Path
 from time import perf_counter
@@ -125,7 +126,12 @@ def run_evals(
 
     trials: list[list[dict]] = []
     diagnostics: dict[str, dict] = {}
-    with open_model_client(settings) as client:
+    has_grounded_case = any(
+        (contexts[case["id"]]["requirement"] or {}).get("id") == case["expected"]["requirement_id"]
+        for case in cases
+    )
+    model_client = open_model_client(settings) if has_grounded_case else nullcontext()
+    with model_client as client:
         for trial in range(repeat):
             results = []
             for case in cases:

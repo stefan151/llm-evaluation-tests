@@ -1,7 +1,6 @@
-# LLM Evaluation Tests
+# Evaluating LLM answers to data quality questions
 
-[![Offline checks](https://github.com/stefan151/llm-evaluation-tests/actions/workflows/checks.yml/badge.svg?branch=codex%2Fevaluation-framework)](https://github.com/stefan151/llm-evaluation-tests/actions/workflows/checks.yml?query=branch%3Acodex%2Fevaluation-framework)
-[![Coverage 84.83%](https://img.shields.io/badge/coverage-84.83%25-green)](https://github.com/stefan151/llm-evaluation-tests/actions/runs/48776659766)
+[![Offline evaluation checks](https://github.com/stefan151/llm-evaluation-tests/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/stefan151/llm-evaluation-tests/actions/workflows/checks.yml?query=branch%3Amain)
 
 A model can return valid JSON and still cite the wrong rows. This project gives you a way to catch that. Give it a table and Python works out which rows the quality rules should flag. The model gets the same input, and the report lets you see exactly where its answer differs. There is also a separate agent evaluation for cases where the model needs to find and use tools on its own.
 
@@ -17,7 +16,9 @@ python -m mypy
 python -m pytest --cov --cov-report=term-missing
 ```
 
-The default suite runs without an API key. Integration tests start a real local MCP subprocess and mock the model endpoint. GitHub Actions runs the offline checks on pushes and pull requests with Python 3.10 and 3.12 and publishes coverage XML for each job. The coverage badge links to the run that measured it.
+The default suite runs without an API key. Integration tests start a real local MCP subprocess and mock the model endpoint. GitHub Actions runs the offline checks on pushes and pull requests with Python 3.10 and 3.12 and publishes coverage XML for each job. These tests use scripted model replies. Their results and coverage describe the evaluator's code.
+
+You can run one evidence check with `python -m pytest tests/test_validator.py -v`. In the duplicate fixture, the expected IDs are `a` and `b`. Citing `b` and `a` passes. Citing `a` and `c` fails even though the count is correct. An unknown ID is recorded as hallucinated evidence. Repeating `b` fails schema validation. [Evidence grading tests](tests/test_validator.py)
 
 For a live run, set `AI_MODEL`, `AI_API_KEY`, and `AI_BASE_URL` for the model service you already run separately. The default API is Chat Completions. Use `--api responses` for a scan or labeled evaluation if your endpoint supports it.
 

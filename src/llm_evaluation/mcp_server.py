@@ -26,7 +26,11 @@ def create_server(catalog: list[dict], *, agent_inventory: bool = False) -> MCPS
 
     @server.tool(annotations=read_only)
     def search_requirements(
-        dataset: str, query: str, limit: int = 2, check: str | None = None, field: str | None = None,
+        dataset: str,
+        query: str,
+        limit: Literal[1, 2, 3, 4, 5] = 2,
+        check: str | None = None,
+        field: str | None = None,
     ) -> dict[str, Any]:
         """Find supplied quality rules by dataset and keywords."""
         return {"requirements": search_catalog(catalog, dataset, query, limit, check=check, field=field)}

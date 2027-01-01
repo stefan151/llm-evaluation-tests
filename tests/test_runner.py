@@ -21,11 +21,13 @@ class RunnerTests(unittest.TestCase):
         settings = ModelSettings("https://example.invalid/v1", "test-model", "test-key")
         with (
             patch("llm_evaluation.runner.retrieve_grounding", return_value={case["id"]: context}),
-            patch("llm_evaluation.runner.open_model_client"),
+            patch("llm_evaluation.runner.open_model_client") as client,
             patch("llm_evaluation.runner.triage_alert") as model,
         ):
             report, _ = run_evals([case], "test-hash", settings, rules_path=Path("unused.json"))
+        client.assert_not_called()
         model.assert_not_called()
+        self.assertIn("got 'different-rule'", report["cases"][0]["failures"][0])
         self.assertEqual(report["metrics"]["requirement_retrieval_accuracy"]["rate"], 0)
         self.assertEqual(report["metrics"]["evaluated_cases"], 0)
 
